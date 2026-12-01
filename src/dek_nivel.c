@@ -108,9 +108,12 @@ void dek_nivel_limpia(void)
     g_nivel_ntags = 0;
     g_nivel_spawn_x = 2.5; g_nivel_spawn_y = 2.5; g_nivel_spawn_dir = 0.0;
     g_nivel_meta = 4;
-    g_nivel_salida_x = 21.5; g_nivel_salida_y = 21.5;
-    g_nivel_llave_x = 20.5; g_nivel_llave_y = 2.5;
-    g_nivel_puerta_c = 13; g_nivel_puerta_f = 22;
+    /* Un nivel sin salida/llave/puerta declaradas NO las hereda: si no
+       vienen en los datos, no existen (antes el motor se inventaba una
+       puerta en la celda 13,22 y una llave, y el bot iba a por ellas). */
+    g_nivel_salida_x = -1; g_nivel_salida_y = -1;
+    g_nivel_llave_x = -1;  g_nivel_llave_y = -1;
+    g_nivel_puerta_c = -1; g_nivel_puerta_f = -1;
     g_nivel_techo_base = 0;
     g_nivel_cielo[0] = 0;
     g_nivel_nombre[0] = 0;
@@ -135,6 +138,25 @@ static int lee_rle(const char *s, signed char *dst, int n, int escala)
     return i;
 }
 
+/* Los datos de un nivel vienen fila a fila con SU ancho (24, 32, 48...), pero
+   el mapa del motor es siempre DEK_MAP_W. Volcarlos linealmente desplazaba
+   todas las filas a partir de la segunda: un nivel de 24 columnas metia sus
+   filas 2..24 dentro de las filas 1..12 del mapa de 48, y el suelo y el techo
+   salian con el material de otra celda (o con el de por defecto). */
+static void vuelca_filas(signed char *dst_plano, int ancho_nivel)
+{
+    int y, x;
+    signed char tmp[DEK_MAP_W * DEK_MAP_H];
+    if (ancho_nivel <= 0 || ancho_nivel > DEK_MAP_W) ancho_nivel = DEK_MAP_W;
+    for (y = 0; y < DEK_MAP_H * DEK_MAP_W; y++) tmp[y] = dst_plano[y];
+    for (y = 0; y < DEK_MAP_H; y++)
+        for (x = 0; x < DEK_MAP_W; x++) {
+            int fi = y * ancho_nivel + x;      /* indice en el nivel */
+            dst_plano[y * DEK_MAP_W + x] =
+                (x < ancho_nivel) ? tmp[fi] : (signed char)0;
+        }
+}
+
 static char jbuf[J_MAX];
 
 /* el mapa actual viene de datos: dek_init no debe pisarlo */
@@ -146,6 +168,7 @@ int dek_nivel_carga(const char *ruta)
     size_t n;
     jcur_t c;
     int ok = 0;
+    int ancho_nivel = DEK_MAP_W, alto_nivel = DEK_MAP_H;
 
     if (!f) return 0;
     n = fread(jbuf, 1, J_MAX - 1, f);
@@ -155,8 +178,22 @@ int dek_nivel_carga(const char *ruta)
     dek_nivel_marca_cargado();
 
     c.p = jbuf; c.fin = jbuf + n;
+
+    /* El ancho y el alto hacen falta ANTES de colocar muros y materiales:
+       se buscan primero, sin consumir el buffer. */
+    {
+        const char *q = strstr(jbuf, "\"ancho\"");
+        if (q) { q = strchr(q, ':'); if (q) ancho_nivel = (int)strtod(q + 1, 0); }
+        q = strstr(jbuf, "\"alto\"");
+        if (q) { q = strchr(q, ':'); if (q) { int a = (int)strtod(q + 1, 0);
+                 if (a > 0 && a < DEK_MAP_H) alto_nivel = a; } }
+        if (ancho_nivel <= 0 || ancho_nivel > DEK_MAP_W) ancho_nivel = DEK_MAP_W;
+        if (alto_nivel  <= 0 || alto_nivel  > DEK_MAP_H) alto_nivel  = DEK_MAP_H;
+    }
+
     {
         char clave[48];
+        (void)0;
         if (!j_ver(&c, '{')) return 0;
         for (;;) {
             if (!j_cadena(&c, clave, sizeof clave)) break;
@@ -178,29 +215,36 @@ int dek_nivel_carga(const char *ruta)
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v)) {
                     int i;
-                    for (i = 0; i < DEK_MAP_W * DEK_MAP_H && v[i]; i++)
-                        g_mapa[i / DEK_MAP_W][i % DEK_MAP_W] = v[i] - '0';
+                    for (i = 0; i < DEK_MAP_W * DEK_MAP_H; i++)
+                        g_mapa[i / DEK_MAP_W][i % DEK_MAP_W] = 0;
+                    for (i = 0; v[i] && i < ancho_nivel * alto_nivel; i++)
+                        g_mapa[i / ancho_nivel][i % ancho_nivel] = v[i] - '0';
                 }
             } else if (!strcmp(clave, "piso")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
-                    lee_rle(v, &g_piso[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+                    { lee_rle(v, &g_piso[0][0], ancho_nivel * alto_nivel, 1);
+                      vuelca_filas(&g_piso[0][0], ancho_nivel); }
             } else if (!strcmp(clave, "techo")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
-                    lee_rle(v, &g_techo[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+                    { lee_rle(v, &g_techo[0][0], ancho_nivel * alto_nivel, 1);
+                      vuelca_filas(&g_techo[0][0], ancho_nivel); }
             } else if (!strcmp(clave, "mat_piso")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
-                    lee_rle(v, &g_mat_piso[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+                    { lee_rle(v, &g_mat_piso[0][0], ancho_nivel * alto_nivel, 1);
+                      vuelca_filas(&g_mat_piso[0][0], ancho_nivel); }
             } else if (!strcmp(clave, "mat_techo")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
-                    lee_rle(v, &g_mat_techo[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+                    { lee_rle(v, &g_mat_techo[0][0], ancho_nivel * alto_nivel, 1);
+                      vuelca_filas(&g_mat_techo[0][0], ancho_nivel); }
             } else if (!strcmp(clave, "mat_pared")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
-                    lee_rle(v, &g_mat_pared[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+                    { lee_rle(v, &g_mat_pared[0][0], ancho_nivel * alto_nivel, 1);
+                      vuelca_filas(&g_mat_pared[0][0], ancho_nivel); }
             } else if (!strcmp(clave, "spawn")) {
                 double a, b, d = 0;
                 j_ver(&c, '[');

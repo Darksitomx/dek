@@ -332,6 +332,61 @@ static int write_wav(const char *path, const short *s, int n)
    Cada efecto ocupa exactamente un tramo de 0,92 s, asi que se puede
    comprobar tramo a tramo que ninguno ha salido mudo. */
 #define TRAMO (NA_RATE * 11 / 13)
+/* Un nivel puede ser de 24, 32 o 48 columnas, pero el mapa del motor es
+   siempre DEK_MAP_W. Si los datos se vuelcan linealmente, las filas se
+   descolocan a partir de la segunda y los materiales salen de otra celda
+   (fue justo el fallo de "el suelo tiene el color del techo"). Este test
+   genera niveles de 24 y 32 con materiales a bandas y comprueba celda a
+   celda que cada una tiene el material que le toca. */
+static int test_anchos(void)
+{
+    static const int anchos[2] = { 24, 32 };
+    int k, fallos = 0;
+    char ruta[64];
+
+    for (k = 0; k < 2; k++) {
+        int an = anchos[k], al = anchos[k], y, x, malos = 0;
+        FILE *f;
+        snprintf(ruta, sizeof ruta, "/tmp/dek-test-ancho%d.json", an);
+        f = fopen(ruta, "wb");
+        if (!f) { printf("  FALLO no puedo escribir %s\n", ruta); return 1; }
+        fprintf(f, "{\"formato\":\"dek-nivel/1\",\"nombre\":\"ancho%d\",\"ancho\":%d,\"alto\":%d,",
+                an, an, al);
+        fprintf(f, "\"muros\":\"");
+        for (y = 0; y < al; y++)
+            for (x = 0; x < an; x++)
+                fputc((x == 0 || y == 0 || x == an - 1 || y == al - 1) ? '1' : '0', f);
+        fprintf(f, "\",\"mat_piso\":\"");
+        for (y = 0; y < al; y++)                   /* bandas de 4 filas: 2,4,6,8 */
+            fprintf(f, "%d:%d", an, 2 + ((y / 4) % 4) * 2);
+        fprintf(f, "\",\"mat_pared\":\"%d:1", an * al);
+        fprintf(f, "\",\"spawn\":[2.5,2.5,0],\"salida\":[%d.5,%d.5]}\n", an - 2, al - 2);
+        fclose(f);
+
+        if (!dek_nivel_carga(ruta)) {
+            printf("  FALLO no carga un nivel de %dx%d\n", an, an);
+            fallos++;
+            continue;
+        }
+        dek_init();
+        for (y = 0; y < al; y++)
+            for (x = 0; x < an; x++) {
+                int esperado = 2 + ((y / 4) % 4) * 2;
+                if (g_mat_piso[y][x] != esperado) malos++;
+            }
+        if (malos) {
+            printf("  FALLO nivel %dx%d: %d celdas con el material de otra fila\n",
+                   an, an, malos);
+            fallos++;
+        } else {
+            printf("  OK   nivel %dx%d: las %d celdas caen en su fila\n",
+                   an, an, an * al);
+        }
+        remove(ruta);
+    }
+    return fallos;
+}
+
 static int test_audio(const char *ruta)
 {
     static short buf[TRAMO * SFX_COUNT];
@@ -830,6 +885,7 @@ int main(int argc, char **argv)
         else if (juego_backrooms) dek_reglas_engancha(juego_backrooms());
         else printf("  (sin juego enlazado: caja de arena, se saltan las pruebas de juego)\n");
         fallos = test_colision(NULL);
+        fallos += test_anchos();
         if (dek_reglas()) {
             fallos += test_juego();
             fallos += test_nivel();

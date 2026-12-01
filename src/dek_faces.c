@@ -621,13 +621,6 @@ static int dek_cara_mundo(const dek_face_t *f)
         pv[q].vv = f->vv[q];
     }
     r = dek_proyecta_y_dibuja(f, pv, luzx, luzy, fov, pitch_r, pz, 1);
-    if (getenv("DEK_TRAZA2") && (f->nx == 0.0f && f->ny == 0.0f)) {
-        static int q;
-        if (q < 4) { q++;
-            printf("[horiz] tex %d ramp %d nv %d r %d  v0=(%.1f,%.1f,%.2f) cam=(%.1f,%.1f,%.2f)\n",
-                   f->tex, f->ramp, f->nv, r,
-                   g_vtab[f->v[0]].x, g_vtab[f->v[0]].y, g_vtab[f->v[0]].z, px, py, pz); }
-    }
     if (r >= 0) g_caras_dibujadas++;
     return r;
 }

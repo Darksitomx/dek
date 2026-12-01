@@ -153,7 +153,7 @@ double     g_nivel_spawn_x, g_nivel_spawn_y, g_nivel_spawn_dir;
 int        g_nivel_meta;
 double     g_nivel_salida_x, g_nivel_salida_y;
 double     g_nivel_llave_x, g_nivel_llave_y;
-int        g_nivel_puerta_c, g_nivel_puerta_f;
+int        g_nivel_puerta_c = -1, g_nivel_puerta_f = -1;  /* -1 = el nivel no tiene puerta */
 int        g_nivel_techo_base;
 
 #define Z_SUBIDA_MAX   2        /* medio escalones que se suben de golpe */
@@ -1300,7 +1300,6 @@ int dek_ruta(double x1, double y1, double x2, double y2,
     }
     if (prev[gy][gx] == -1) return 0;               /* sin ruta */
 
-    if (getenv("DEK_RUTA")) printf("[ruta] (%d,%d)->(%d,%d) cola %d\n", sx, sy, gx, gy, cola_n);
     /* retroceder desde la meta hasta la primera celda tras la salida */
     {
         int cel = gy * DEK_MAP_W + gx;
@@ -2836,13 +2835,6 @@ void dek_dibuja_malla(void)
         g_bot[x] = 0;
         if (g_dist[x] > 1e20) g_dist[x] = 1e20;
     }
-}
-
-void dek_planos_prueba(void)
-{
-    double dirx = cos(g_p.dir), diry = sin(g_p.dir);
-    double planex = -diry * PLANE, planey = dirx * PLANE;
-    draw_planes(dirx, diry, planex, planey);
 }
 
 void dek_render(void)

@@ -158,6 +158,7 @@ let nivel = {
   techo:new Int8Array(W_DEF*H_DEF),
   matPiso:new Uint8Array(W_DEF*H_DEF),
   matPared:new Uint8Array(W_DEF*H_DEF).fill(1),
+  matTecho:new Uint8Array(W_DEF*H_DEF).fill(3),
   objetos:[], enemigos:[]
 };
 
@@ -176,6 +177,7 @@ const dentro = (x,y) => x>=0 && y>=0 && x<nivel.ancho && y<nivel.alto;
 function redimensiona(an, al){
   const m = new Uint8Array(an*al), p = new Int8Array(an*al), t = new Int8Array(an*al);
   const mp = new Uint8Array(an*al), mw = new Uint8Array(an*al).fill(1);
+  const mt = new Uint8Array(an*al).fill(3);
   for(let y=0;y<Math.min(al,nivel.alto);y++)
     for(let x=0;x<Math.min(an,nivel.ancho);x++){
       m[y*an+x]=nivel.muros[idx(x,y)];
@@ -183,9 +185,10 @@ function redimensiona(an, al){
       t[y*an+x]=nivel.techo[idx(x,y)];
       mp[y*an+x]=nivel.matPiso[idx(x,y)];
       mw[y*an+x]=nivel.matPared[idx(x,y)];
+      mt[y*an+x]=nivel.matTecho[idx(x,y)];
     }
   nivel.ancho=an; nivel.alto=al;
-  nivel.muros=m; nivel.piso=p; nivel.techo=t; nivel.matPiso=mp; nivel.matPared=mw;
+  nivel.muros=m; nivel.piso=p; nivel.techo=t; nivel.matPiso=mp; nivel.matPared=mw; nivel.matTecho=mt;
 }
 
 /* ---------------- RLE para el JSON ---------------- */
@@ -194,7 +197,9 @@ function rle(arr){
   while(i<arr.length){
     let j=i, v=arr[i];
     while(j<arr.length && arr[j]===v) j++;
-    s += (j-i) + String(Math.max(0,Math.min(9,v)));
+    /* separador ':' obligatorio: los materiales son digitos, sin el
+       "50"+"1" se leeria como 501 copias de 1 */
+    s += (j-i) + ':' + String(Math.max(0,Math.min(9,v)));
     i=j;
   }
   return s;
@@ -204,6 +209,7 @@ function unrle(s, n){
   while(i<s.length && k<n){
     let num='';
     while(i<s.length && s[i]>='0' && s[i]<='9') num += s[i++];
+    if(s[i]===':') i++;                 /* separador del formato nuevo */
     if(i>=s.length) break;
     const rep = Math.max(1, parseInt(num||'1',10));
     const v = parseInt(s[i++],10);
@@ -250,8 +256,8 @@ function pinta(){
       const X = cam.x + x*esc, Y = cam.y + y*esc;
       let c;
       if(nivel.muros[i]) c = MAT[nivel.matPared[i]%MAT.length].color;
-      else if(verAlturas) c = colorAltura(nivel.piso[i]);
-      else c = modo==='cart' ? '#1a2430' : '#0f1620';
+      else if(verAlturas) c = colorAltura(nivel.piso[i] + 0.75*(nivel.techo[i]||0));
+      else c = modo==='cart' ? '#1a2430' : colorMaterialPiso(i);
       ctx.fillStyle = c;
       ctx.fillRect(X,Y,esc+0.5,esc+0.5);
       if(!nivel.muros[i] && nivel.piso[i]!==0 && !verAlturas && modo==='arq'){
@@ -288,6 +294,20 @@ function pinta(){
     `${nivel.ancho}×${nivel.alto} · ${nivel.objetos.length} objetos · ${nivel.enemigos.length} enemigos`;
 }
 
+/* color del suelo segun su material, como lo pinta el motor */
+function colorMaterialPiso(i){
+  const m = MAT[nivel.matPiso[i]%MAT.length];
+  const base = (m && m.color) ? m.color : '#0f1620';
+  /* oscurecido para que las paredes sigan destacando */
+  return mezcla(base, '#05080c', 0.45);
+}
+function mezcla(a,b,t){
+  const p=h=>{h=h.replace('#','');return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)];};
+  const A=p(a), B=p(b);
+  const c=A.map((v,k)=>Math.round(v*(1-t)+B[k]*t));
+  return '#'+c.map(v=>('0'+v.toString(16)).slice(-2)).join('');
+}
+
 /* ---------------- pintar celdas ---------------- */
 function celdaDe(ev){
   const r = cv.getBoundingClientRect();
@@ -303,7 +323,7 @@ function aplica(x,y){
                     if(nivel.muros[i]) nivel.matPared[i]=matSel; break;
     case 'borrar':  nivel.muros[i]=0; break;
     case 'suelo':   nivel.muros[i]=0; nivel.matPiso[i]=matSel; break;
-    case 'techo':   nivel.muros[i]=1; nivel.matPared[i]=matSel; break;
+    case 'techo':   nivel.matTecho[i]=matSel; break;   /* el techo es SU material */
     case 'subir':   nivel.piso[i]  = Math.min(7, nivel.piso[i]+1); break;
     case 'bajar':   nivel.piso[i]  = Math.max(-3, nivel.piso[i]-1); break;
     case 'techoSub':nivel.techo[i] = Math.min(7, nivel.techo[i]+1); break;
@@ -482,6 +502,7 @@ function aJSON(){
     techo: rle(nivel.techo),
     mat_piso: rle(nivel.matPiso),
     mat_pared: rle(nivel.matPared),
+    mat_techo: rle(nivel.matTecho),
     spawn: nivel.spawn || [2.5,2.5,0],
     meta: 4,
     salida: nivel.salida || [nivel.ancho-2.5,nivel.alto-2.5],
@@ -506,8 +527,12 @@ function deJSON(d){
   nivel.techo = unrle(d.techo||'', n);
   nivel.matPiso = new Uint8Array(n);
   nivel.matPared = new Uint8Array(n);
+  nivel.matTecho = new Uint8Array(n);
   const mp = unrle(d.mat_piso||'', n), mw = unrle(d.mat_pared||'', n);
-  for(let i=0;i<n;i++){ nivel.matPiso[i]=mp[i]||0; nivel.matPared[i]=mw[i]||1; }
+  const mt = unrle(d.mat_techo||'', n);
+  for(let i=0;i<n;i++){
+    nivel.matPiso[i]=mp[i]||0; nivel.matPared[i]=mw[i]||1; nivel.matTecho[i]=mt[i]||3;
+  }
   nivel.objetos = d.objetos || [];
   nivel.enemigos = d.enemigos || [];
   nivel.spawn = d.spawn; nivel.salida = d.salida; nivel.llave = d.llave; nivel.puerta = d.puerta;
