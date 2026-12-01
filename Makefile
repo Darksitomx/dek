@@ -25,6 +25,14 @@ OUT_B   = out/dek-backrooms
 
 all: $(OUT) $(OUT_J)
 
+## Anclajes: el main decide que juego hay por SIMBOLO DEBIL al enlazar, asi
+## que un binario viejo reutilizado contesta con las reglas de otro juego
+## (paso: dek-backrooms --test corria las pruebas del clasico). Cada binario
+## depende de su fichero de juego para que make lo recompile siempre.
+$(OUT):   $(SRC_ENG) $(DEC)
+$(OUT_J): $(SRC_ENG) games/reglas-clasico.c $(DEC)
+$(OUT_B): $(SRC_ENG) games/backrooms/reglas-backrooms.c $(DEC)
+
 $(OUT): $(SRC_ENG) $(DEC)
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I src -o $(OUT) $(SRC_ENG) $(LDLIBS)
@@ -41,9 +49,10 @@ juego: $(OUT_J)
 backrooms: $(OUT_B)
 juegos: $(OUT_J) $(OUT_B)
 
-test: $(OUT_J)
+test: $(OUT) $(OUT_J) $(OUT_B)
 	@echo "== motor puro (caja de arena) ==" && ./$(OUT) --test
 	@echo "== juego clasico sobre el motor ==" && ./$(OUT_J) --test
+	@echo "== The Backrooms ==" && ./$(OUT_B) --test
 
 bench: $(OUT_J)
 	@./$(OUT_J) --bench
