@@ -231,9 +231,20 @@ double dek_luz_en(double x, double y);
 double dek_velocidad_jugador(void);     /* 0 = parado, ~1 = andando */
 double dek_pared_cerca(void);           /* distancia a la pared mas cercana */
 double dek_cerca_salida(void);          /* distancia a la salida del nivel */
-void   dek_hud_barra(double frac, const char *etiqueta);
+/* ---- pinceles: la interfaz la compone EL JUEGO ---- */
+#define DEK_HUD_W 320           /* rejilla de diseno: el motor la escala */
+#define DEK_HUD_H 200
+void dek_rect(int x, int y, int w, int h, unsigned char color);
+void dek_panel(int y0, int alto, unsigned char fondo);
+void dek_barra(int x, int y, int w, int h, double frac, unsigned char relleno, unsigned char fondo);
+int  dek_texto(int x, int y, const char *txt, unsigned char color, int esc);
+void dek_mira(int activa);      /* 1 = el motor dibuja la mira del centro */
+int  dek_fogonazo(void);        /* frames restantes del fogonazo del disparo */
+double dek_salud(void);         /* lo que el juego necesita para SU barra */
+double dek_municion(void);
+int    dek_golpe(void);         /* 1 = acabas de dar a algo (marca de impacto) */
+
 void   dek_avanza_nivel(void);              /* el juego pide pasar de nivel */
 void   dek_reinicia(int nivel);             /* el juego pide reiniciar */
-void   dek_hud_texto(const char *t);        /* rotulo suelto del juego */
 
 #endif /* DEK_ENGINE_H */

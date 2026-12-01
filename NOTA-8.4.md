@@ -178,3 +178,64 @@ Darksitomx/dek  (master)
 
 El teléfono (`~/dek`) está en `origin/master` y compila los tres binarios con
 `gcc` de Termux; `--test` en verde en los dos binarios con pruebas.
+
+
+## 10. La interfaz ya no es del motor (8.4.2)
+
+Tenías razón: en las capturas de The Backrooms salía la barra de estado de
+Doom — salud, munición, bajas, posición, el arma en primera persona y el
+panel oscuro. Eso estaba **cableado en el motor** (`draw_hud()` y
+`draw_weapon()` dentro de `dek.c`), así que cualquier juego lo heredaba.
+
+Un motor no tiene interfaz: tiene **pinceles**.
+
+### El motor ahora ofrece
+
+```c
+void dek_rect (int x, int y, int w, int h, unsigned char color);
+void dek_panel(int y0, int alto, unsigned char fondo);
+void dek_barra(int x, int y, int w, int h, double frac, uchar relleno, uchar fondo);
+int  dek_texto(int x, int y, const char *txt, unsigned char color, int esc);
+
+void dek_mira(int activa);   /* solo si el juego la quiere */
+int  dek_fogonazo(void);     /* frames de fogonazo del disparo */
+double dek_salud(void), dek_municion(void);
+int  dek_golpe(void);        /* acabas de dar a algo */
+```
+
+Las coordenadas van en la **rejilla de diseño 320×200** (`DEK_HUD_W/H`) y el
+motor las escala a la resolución real: el juego escribe en unidades fijas y
+no le importa si el teléfono es de 640×400 o 1280×800.
+
+El motor solo se queda con lo que es suyo: **sus mensajes** (errores y
+avisos, arriba y centrado), el destello de daño y el velo de fin de partida.
+`out/dek` — el motor sin juego — sale **sin una sola marca de interfaz**.
+
+### Y lo que el motor ya NO tiene
+
+- `draw_hud()` con salud, munición, bajas, posición y fps → al juego.
+- `draw_weapon()` (65 líneas de arma en primera persona) → `games/reglas-clasico.c`.
+- `dek_hud_barra()` y `dek_hud_texto()`: eran atajos que ya solo usaban los
+  juegos; ahora usan los pinceles, que es lo que hacían falta de verdad.
+
+### La fuente
+
+Solo existían los 10 dígitos, así que `dek_rotulo("CORDURA")` **no dibujaba
+nada**: los rótulos de los juegos salían en blanco desde el principio. Ahora
+la fuente tiene 50 glifos (A-Z, 0-9, `. , : - / ! ? + % ( ) ' #`), en 15 bits
+cada uno, con la misma estructura de antes.
+
+### Pruebas
+
+`test_nivel()` y `test_juego()` son del juego **clásico** (llave, puerta,
+meta): ahora solo se ejecutan en `out/dek-clasico`. Para The Backrooms hay
+`test_backrooms()`: carga su nivel, suelta al bot y comprueba que **recorre
+el nivel y pasa al siguiente** en 27 s. Además, `test_anchos()` se aísla del
+juego enganchado (`dek_reglas_engancha(NULL)`), porque `dek_init()` avisa al
+juego y The Backrooms recarga su nivel en ese aviso.
+
+```
+out/dek             --test  → TODO OK     (motor: colisión, imagen, anchos)
+out/dek-clasico     --test  → TODO OK     (clásico: llave, puerta, nivel)
+out/dek-backrooms   --test  → TODO OK     (Backrooms: recorrido hasta la salida)
+```

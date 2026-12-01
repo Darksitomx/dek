@@ -135,12 +135,109 @@ static void al_llegar_salida(int nivel)
     }
 }
 
+static void dibuja_arma(void)
+{
+    int cx = DEK_HUD_W / 2;                 /* centro en la rejilla de diseno */
+    int floor_y = DEK_HUD_H - 22;           /* apoyada en el panel del HUD */
+    int j, i;
+
+    /* Arma pegada al suelo: cubre solo el 20% inferior, como en Doom.
+       Todo lo que suba mas de floor_y-34 tapa a los enemigos. */
+
+    /* culata: trapecio ancho apoyado en la barra */
+    for (j = 0; j < 20; j++) {
+        int y = floor_y - j;
+        int halfw = 30 - j / 3;
+        int x0 = cx - halfw, x1 = cx + halfw;
+        for (i = x0; i <= x1; i++) {
+            int edge = (i <= x0 + 1 || i >= x1 - 1);
+            int shade = edge ? 22 : (i < cx - 6 ? 9 : (i > cx + 6 ? 12 : 5));
+            dek_rect(i, y, 1, 1, (unsigned char)(RAMP_DARK + shade));
+        }
+    }
+    /* cuerpo: sube estrechandose */
+    for (j = 0; j < 12; j++) {
+        int y = floor_y - 20 - j;
+        int halfw = 16 - j / 2;
+        int x0 = cx - halfw, x1 = cx + halfw;
+        for (i = x0; i <= x1; i++) {
+            int edge = (i <= x0 + 1 || i >= x1 - 1);
+            dek_rect(i, y, 1, 1, (unsigned char)(RAMP_DARK + (edge ? 24 : 11)));
+        }
+    }
+    /* dos canones cortos */
+    for (j = 0; j < 14; j++) {
+        int y = floor_y - 32 - j;
+        for (i = -8; i <= 8; i++) {
+            int shade;
+            if (i == -8 || i == 8 || i == 0) shade = 20;
+            else if (i == -7 || i == 7 || i == -1 || i == 1) shade = 3;
+            else shade = 14;
+            dek_rect(cx + i, y, 1, 1, (unsigned char)(RAMP_DARK + shade));
+        }
+    }
+    /* manos: dos manchas a los lados de la culata */
+    for (j = 0; j < 10; j++) {
+        int y = floor_y - 6 - j;
+        int w = 8 - j / 2;
+        for (i = 0; i < w; i++) {
+            dek_rect(cx - 34 + i, y, 1, 1, (unsigned char)(RAMP_BRICK + 10 + j / 3));
+            dek_rect(cx + 34 - i, y, 1, 1, (unsigned char)(RAMP_BRICK + 10 + j / 3));
+        }
+    }
+    /* fogonazo en la boca del arma */
+    if (dek_fogonazo() > 0) {
+        int my = floor_y - 46;
+        int r = 3 + dek_fogonazo();
+        for (j = -r; j <= r; j++)
+            for (i = -r; i <= r; i++) {
+                int px = cx + i, py = my + j;
+                double d2 = (double)(i * i + j * j);
+                if (d2 > (double)(r * r)) continue;
+                if (d2 < r * r * 0.3) dek_rect(px, py, 1, 1, (unsigned char)(RAMP_GREY + 31));
+                else if (d2 < r * r * 0.65) dek_rect(px, py, 1, 1, (unsigned char)(RAMP_AMBER + 31));
+                else dek_rect(px, py, 1, 1, (unsigned char)(RAMP_AMBER + 18));
+            }
+    }
+}
+
+static void dibuja_arma(void);
+
+/* La interfaz del clasico: barra de estado con salud, municion, bajas,
+   posicion y el arma en primera persona. Todo esto ERA del motor (estaba
+   cableado en dek.c) y por eso salia hasta en The Backrooms. Ahora lo pinta
+   el juego con los pinceles del motor: dek_panel, dek_barra, dek_texto. */
 static void dibuja_hud(void)
 {
-    char t[40];
-    snprintf(t, sizeof t, "BAJAS %d/%d", dek_bajas(), g_meta[g_nivel]);
-    dek_hud_texto(t);
+    char t[48];
+    int y0 = DEK_HUD_H - 22;
+
+    dek_panel(y0, 22, (unsigned char)(RAMP_DARK + 5));
+    dek_rect(0, y0, DEK_HUD_W, 2, (unsigned char)(RAMP_DARK + 26));
+
+    /* salud y municion */
+    dek_barra(6, y0 + 4,  46, 4, dek_salud() / 100.0,
+              (unsigned char)(RAMP_TEAL + 26), (unsigned char)(RAMP_DARK + 2));
+    dek_barra(6, y0 + 13, 46, 4, dek_municion() / 60.0,
+              (unsigned char)(RAMP_AMBER + 26), (unsigned char)(RAMP_DARK + 2));
+    snprintf(t, sizeof t, "%d", (int)dek_salud());
+    dek_texto(56, y0 + 4, t, (unsigned char)(RAMP_TEAL + 28), 2);
+    snprintf(t, sizeof t, "%d", (int)dek_municion());
+    dek_texto(56, y0 + 12, t, (unsigned char)(RAMP_AMBER + 28), 2);
+
+    /* bajas y objetivo, arriba a la izquierda */
+    snprintf(t, sizeof t, "NIVEL %d", dek_nivel() + 1);
+    dek_texto(6, 4, t, (unsigned char)(RAMP_TEAL + 28), 1);
+    snprintf(t, sizeof t, "BAJAS %d/%d", dek_bajas(), dek_meta());
+    dek_texto(6, 14, t, (unsigned char)(RAMP_RED + 28), 1);
+
+    /* posicion y fps: informacion de depuracion, pero la pide el juego */
+    snprintf(t, sizeof t, "%d %d", (int)(dek_player()->x * 10), (int)(dek_player()->y * 10));
+    dek_texto(DEK_HUD_W - 40, y0 + 4, t, (unsigned char)(RAMP_GREY + 22), 2);
+
+    dibuja_arma();
 }
+
 
 const dek_reglas_t *juego_clasico(void)
 {

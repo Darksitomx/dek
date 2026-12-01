@@ -291,6 +291,9 @@ static int test_nivel(void)
     printf("  posicion final (%.1f, %.1f) bajas %d meta %d\n", p->x, p->y, dek_bajas(), dek_meta());
     printf("  llave=%d nivel=%d estado=%d vida=%d\n",
            llave_cogida, dek_nivel(), dek_estado(), p->health);
+    /* La llave y la puerta son ideas del juego CLASICO, no del motor: este
+       test solo tiene sentido con el. Para The Backrooms la prueba es
+       partida.sh, que recorre el nivel hasta la salida. */
     if (!llave_cogida) { printf("  FALLA no consiguio la llave\n"); fallos++; }
     else printf("  OK   consiguio la llave\n");
     if (nivel_final < 1) { printf("  FALLA no supero el nivel\n"); fallos++; }
@@ -341,8 +344,14 @@ static int write_wav(const char *path, const short *s, int n)
 static int test_anchos(void)
 {
     static const int anchos[2] = { 24, 32 };
+    const dek_reglas_t *guardado = dek_reglas();
     int k, fallos = 0;
     char ruta[64];
+
+    /* dek_init() avisa al juego enganchado, y un juego puede recargar SU
+       nivel en ese aviso (The Backrooms lo hace). Durante esta prueba no
+       hay juego: se mide el CARGADOR, no lo que haga un juego con el. */
+    dek_reglas_engancha(NULL);
 
     for (k = 0; k < 2; k++) {
         int an = anchos[k], al = anchos[k], y, x, malos = 0;
@@ -391,6 +400,52 @@ static int test_anchos(void)
         dek_nivel_olvida();      /* que la siguiente prueba parta del nivel historico */
         dek_init();
     }
+    dek_reglas_engancha(guardado);
+    return fallos;
+}
+
+/* The Backrooms no tiene llave, pero SI tiene que poder recorrerse: se
+   carga el nivel del juego, se suelta al bot con el objetivo que da el
+   juego y se comprueba que llega a la salida y pasa de nivel. Esto es lo
+   que de verdad prueba un nivel: que se puede terminar. */
+static int test_backrooms(void)
+{
+    dek_input_t in;
+    dek_player_t *p;
+    int i, fallos = 0, paso = 0;
+    const char *ruta = "games/backrooms/nivel-1.json";
+
+    if (!dek_nivel_carga(ruta)) {
+        printf("  FALLO no carga %s\n", ruta);
+        return 1;
+    }
+    dek_reglas_engancha(juego_backrooms());
+    dek_init();
+    p = dek_player();
+    memset(&in, 0, sizeof in);
+
+    for (i = 0; i < 90 * 240; i++) {
+        double ox = 0, oy = 0, wx, wy, want, diff;
+        dek_objetivo(&ox, &oy);
+        if (!dek_vision(p->x, p->y, ox, oy) && dek_ruta(p->x, p->y, ox, oy, &wx, &wy)) {
+            ox = wx; oy = wy;
+        }
+        want = atan2(oy - p->y, ox - p->x);
+        diff = want - p->dir;
+        while (diff > 3.14159265) diff -= 6.2831853;
+        while (diff < -3.14159265) diff += 6.2831853;
+        in.turn = (diff > 0.06) ? 1.0 : (diff < -0.06 ? -1.0 : 0.0);
+        in.move = 1.0;
+        dek_advance_clock(1.0 / 90);
+        dek_tick(1.0 / 90, &in);
+        if (dek_nivel() > 0) { paso = 1; break; }
+    }
+    if (paso) printf("  OK   The Backrooms: recorrio el nivel y paso al siguiente (%.0f s)\n", i / 90.0);
+    else { printf("  FALLO The Backrooms: el bot no llego a la salida en 240 s\n"); fallos++; }
+
+    dek_nivel_olvida();
+    dek_reglas_engancha(NULL);
+    dek_init();
     return fallos;
 }
 
@@ -893,9 +948,11 @@ int main(int argc, char **argv)
         else printf("  (sin juego enlazado: caja de arena, se saltan las pruebas de juego)\n");
         fallos = test_colision(NULL);
         fallos += test_anchos();
-        if (dek_reglas()) {
+        if (juego_clasico) {          /* llave, puerta y meta son SUYAS */
             fallos += test_juego();
             fallos += test_nivel();
+        } else if (juego_backrooms) {
+            fallos += test_backrooms();
         }
         if (fallos) { printf("\n%d FALLOS\n", fallos); return 1; }
         printf("\nTODO OK\n");

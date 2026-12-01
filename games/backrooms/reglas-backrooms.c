@@ -126,14 +126,23 @@ static void tick(double dt)
     }
 }
 
-/* HUD propio del juego: barra de cordura + el mensaje va aparte */
+/* La interfaz de The Backrooms: nada de barra de estado de Doom. Solo lo
+   que este juego necesita saber: la cordura (una barra fina abajo), en que
+   nivel estas y cuantas salidas llevas. El resto es la pantalla y el miedo. */
 static void dibuja_hud(void)
 {
-    char t[40];
+    char t[48];
+    int y0 = DEK_HUD_H - 14;
+
+    dek_barra(8, y0, 90, 3, g_cordura / CORDURA_MAX,
+              (unsigned char)(RAMP_TEAL + 24), (unsigned char)(RAMP_DARK + 2));
     snprintf(t, sizeof t, "CORDURA %d", (int)g_cordura);
-    dek_hud_barra(g_cordura / CORDURA_MAX, t);
-    snprintf(t, sizeof t, "NIVEL %d  SALIDAS %d", g_nivel + 1, g_niveles_bajados);
-    dek_hud_texto(t);
+    dek_texto(102, y0 - 3, t, (unsigned char)(RAMP_TEAL + 30), 2);
+
+    snprintf(t, sizeof t, "NIVEL %d", g_nivel + 1);
+    dek_texto(8, 5, t, (unsigned char)(RAMP_GREY + 28), 2);
+    snprintf(t, sizeof t, "SALIDAS %d", g_niveles_bajados);
+    dek_texto(8, 17, t, (unsigned char)(RAMP_GREY + 24), 2);
 }
 
 const dek_reglas_t *juego_backrooms(void)

@@ -50,7 +50,10 @@ static const double g_spawn[][2] = {
 };
 #define N_SPAWNS ((int)(sizeof(g_spawn) / sizeof(g_spawn[0])))
 
-static const unsigned short g_font[10] = {
+/* Fuente 5x3 en 15 bits (fila a fila, de arriba a abajo). El motor la usa
+   para los rotulos de SU HUD; el juego puede usar dek_texto() con lo que
+   quiera. Los indices 0..9 son los digitos, como siempre. */
+static const unsigned short g_font[] = {
     0x7B6F,
     0x2C97,
     0x73E7,
@@ -58,10 +61,51 @@ static const unsigned short g_font[10] = {
     0x5BC9,
     0x79CF,
     0x79EF,
-    0x7249,
+    0x7292,
     0x7BEF,
-    0x7BCF
+    0x7BCF,
+    0x7BED,
+    0x7BAF,
+    0x7927,
+    0x7B6F,
+    0x79E7,
+    0x79E4,
+    0x796F,
+    0x5BED,
+    0x7497,
+    0x126F,
+    0x5BAD,
+    0x4927,
+    0x5FED,
+    0x5FFD,
+    0x7B6F,
+    0x7BE4,
+    0x7B79,
+    0x7BF5,
+    0x79CF,
+    0x7492,
+    0x5B6F,
+    0x5B6A,
+    0x5BFD,
+    0x5AAD,
+    0x5A92,
+    0x72A7,
+    0x0002,
+    0x0012,
+    0x0410,
+    0x01C0,
+    0x12A4,
+    0x2482,
+    0x72C2,
+    0x05D0,
+    0x52A5,
+    0x1491,
+    0x4494,
+    0x2400,
+    0x0000,
+    0x5F7D,
 };
+static const char g_font_orden[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:-/!?+%()' #";
 
 
 /* ---------- prototipos ---------- */
@@ -95,6 +139,7 @@ static void update_pickups(void);
 static void spawn_thing(int slot, int xi, int yi, int kind);
 static void draw_llave(int sx0, int sy0, int sw, int sh, double dist);
 static void draw_text_big(int x, int y, const char *txt, int color, int esc);
+static int glifo_idx(char ch);
 void dek_rotulo(int x, int y, const char *txt, int ramp, int esc);
 void dek_dibuja_enemigo(int sx0, int sy0, int sw, int sh, double dist, int kind, int estado);
 static void draw_enemy(int sx0, int sy0, int sw, int sh, double dist, const dek_thing_t *t);
@@ -171,8 +216,7 @@ static unsigned char g_tex[DEK_NTEX][DEK_TEX_H][DEK_TEX_W];
 /* La interfaz se disena en una rejilla fija de 320x200 (la resolucion
    original) y se estira a la resolucion real. Antes cada coordenada era un
    pixel literal, asi que al subir el framebuffer el HUD se quedaba diminuto. */
-#define DEK_HUD_W 320
-#define DEK_HUD_H 200
+/* DEK_HUD_W/DEK_HUD_H viven en dek.h: son la rejilla de diseno del juego */
 #define HUD_E(v)  ((v) * DEK_H / DEK_HUD_H)          /* filas */
 #define HUD_X(v)  ((v) * DEK_W / DEK_HUD_W)          /* columnas */
 #define HUD_Y(v)  ((v) * DEK_H / DEK_HUD_H)
@@ -253,6 +297,7 @@ static int           g_npickup;
 static struct { double x, y; int taken; } g_key;
 static int    g_llave_antes[2];
 static double g_vista_pitch;   /* mirar arriba/abajo, en radianes */
+static int g_mira = 1;         /* la mira la pide el juego con dek_mira() */
 static double g_sin_balas;      /* tiempo sin municion: evita el bloqueo */
 int    g_sin_oclusion;    /* la hoja de sprites dibuja sin z-buffer (pruebas) */
 static int    g_pain_flash;      /* frames de destello rojo */
@@ -1375,20 +1420,6 @@ double dek_cerca_salida(void)
     return sqrt(dx * dx + dy * dy);
 }
 static void draw_bar(int x, int y, int w, int h, double frac, int ramp, int bg);
-void dek_hud_barra(double frac, const char *etiqueta)
-{
-    if (frac < 0) frac = 0;
-    if (frac > 1) frac = 1;
-    draw_bar(6, DEK_HUD_H - 22 + 4, 46, 4, frac, RAMP_TEAL, RAMP_DARK + 2);
-    if (etiqueta && etiqueta[0])
-        dek_rotulo(6 + 50, DEK_HUD_H - 22 + 2, etiqueta, RAMP_GREY + 26, 1);
-    if (g_msg_t > 0.0 && g_msg[0])
-        dek_rotulo(DEK_HUD_W / 2 - 40, DEK_HUD_H - 30, g_msg, RAMP_AMBER + 26, 1);
-}
-void dek_hud_texto(const char *t)
-{
-    dek_rotulo(6, DEK_HUD_H - 12, t, RAMP_GREY + 26, 1);   /* rejilla 320x200 */
-}
 
 /* Aviso a DekScript de un evento del mundo con un numero: asi un juego
    puede escribir sus reglas en el lenguaje en vez de en C. */
@@ -1433,6 +1464,69 @@ double dek_objetivo(double *x, double *y)
         *x = g_nivel_salida_x; *y = g_nivel_salida_y; return 2.0;
     }
     return 0.0;
+}
+
+/* ============================================================
+   API DE DIBUJO PARA EL JUEGO
+   El motor no tiene HUD propio: tiene pinceles. Un juego compone su
+   interfaz con estas cuatro llamadas y las rejillas de diseno
+   (DEK_HUD_W x DEK_H_H), y el motor las escala a la resolucion real.
+   ============================================================ */
+void dek_mira(int activa) { g_mira = activa ? 1 : 0; }
+double dek_salud(void)    { return g_p.health; }
+double dek_municion(void) { return g_p.ammo; }
+int    dek_golpe(void)    { return g_hit_marker > 0.0; }
+int  dek_fogonazo(void) { return g_fire_flash; }   /* el arma del juego mira aqui */
+
+void dek_rect(int x, int y, int w, int h, unsigned char color)
+{
+    int j, i;
+    x = HUD_X(x); y = HUD_Y(y); w = HUD_X(w); h = HUD_Y(h);
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > DEK_W) w = DEK_W - x;
+    if (y + h > DEK_H) h = DEK_H - y;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            g_fb[y + j][x + i] = color;
+}
+
+void dek_panel(int y0, int alto, unsigned char fondo)
+{
+    dek_rect(0, y0, DEK_HUD_W, alto, fondo);
+}
+
+void dek_barra(int x, int y, int w, int h, double frac, unsigned char relleno, unsigned char fondo)
+{
+    if (frac < 0) frac = 0;
+    if (frac > 1) frac = 1;
+    dek_rect(x, y, w, h, fondo);
+    dek_rect(x, y, (int)(w * frac), h, relleno);
+}
+
+/* texto en la rejilla de diseno; devuelve cuantos pixeles avanzo */
+int dek_texto(int x, int y, const char *txt, unsigned char color, int esc)
+{
+    int i;
+    for (i = 0; txt[i]; i++) {
+        int d = glifo_idx(txt[i]);
+        if (d >= 0) {
+            int r, c2, e1, e2;
+            for (r = 0; r < 5; r++)
+                for (c2 = 0; c2 < 3; c2++) {
+                    int bit = (g_font[d] >> (14 - (r * 3 + c2))) & 1;
+                    if (!bit) continue;
+                    for (e1 = 0; e1 < esc; e1++)
+                        for (e2 = 0; e2 < esc; e2++) {
+                            int px = HUD_X(x + c2 * esc + e2), py = HUD_Y(y + r * esc + e1);
+                            if (px >= 0 && px < DEK_W && py >= 0 && py < DEK_H)
+                                g_fb[py][px] = color;
+                        }
+                }
+        }
+        x += 4 * esc;
+    }
+    return HUD_X(x) - HUD_X(0);
 }
 
 const unsigned char *dek_palette(void) { return &g_pal[0][0]; }
@@ -2619,50 +2713,33 @@ static void draw_bar(int x, int y, int w, int h, double frac, int ramp, int bg)
 
 static void draw_hud(void)
 {
-    int i, y0 = DEK_HUD_H - 22;
+    /* El motor NO dibuja barra, salud, municion, bajas ni posicion: eso es
+       la interfaz de un juego concreto y aqui estaba cableada (era el HUD
+       de las pruebas de Doom). Lo que queda es lo que si es del MOTOR:
 
-    /* panel */
-    for (i = 0; i < DEK_W; i++) {
-        int y;
-        for (y = HUD_Y(y0); y < DEK_H; y++)
-            g_fb[y][i] = (unsigned char)(RAMP_DARK + (y < HUD_Y(y0 + 1) ? 22 : 5));
+         - el mensaje del propio motor (errores, avisos), que ningun juego
+           deberia tener que reproducir
+         - la mira, si el juego la pide con dek_mira(1)
+         - el destello de dano, mientras el horizonte no tenga post-proceso
+
+       El juego pinta lo suyo desde reglas->dibuja_hud con dek_panel(),
+       dek_barra(), dek_texto() y dek_rect(). */
+
+    if (g_msg_t > 0.0 && g_msg[0]) {
+        int an = 0;
+        const char *q;
+        for (q = g_msg; *q; q++) an++;
+        /* arriba y centrado: la franja de abajo es del juego */
+        dek_texto((DEK_HUD_W - an * 4) / 2, 8, g_msg, (unsigned char)(RAMP_AMBER + 28), 2);
     }
 
-    /* salud y municion como barras + numero (draw_bar ya escala) */
-    draw_bar(6, DEK_HUD_H - 22 + 4, 46, 4, g_p.health / 100.0, RAMP_TEAL, RAMP_DARK + 2);
-    draw_bar(6, DEK_HUD_H - 22 + 13, 46, 4, g_p.ammo / 60.0, RAMP_AMBER, RAMP_DARK + 2);
-    draw_number(56, y0 + 2, g_p.health, RAMP_TEAL + 28);
-    draw_number(56, y0 + 11, g_p.ammo, RAMP_AMBER + 28);
-
-    /* bajas en el centro-izquierda */
-    draw_number(DEK_HUD_W / 2 - 8, y0 + 7, g_kills, RAMP_RED + 28);
-
-    /* posicion (depuracion) a la derecha */
-    draw_number(DEK_HUD_W - 58, y0 + 2, (int)(g_p.x * 10), RAMP_GREY + 18);
-    draw_number(DEK_HUD_W - 58, y0 + 11, (int)(g_p.y * 10), RAMP_GREY + 18);
-    draw_number(DEK_HUD_W - 24, y0 + 2, g_p.fps, RAMP_GREY + 14);
-
-    /* objetivo del nivel, arriba a la izquierda */
-    {
-        int y = 4, x = 6;
-        draw_number(x, y, g_level + 1, RAMP_TEAL + 28);
-        x += 8;
-        /* progreso de bajas: meta del nivel */
-        draw_number(x, y, g_kills, RAMP_RED + 28);
-        x += 8;
-        draw_number(x, y, g_meta[g_level], RAMP_GREY + 20);
-        /* el HUD del juego se pinta aparte (reglas->dibuja_hud) */
-    }
-
-    /* mira: cuatro marcas */
-    {
-        int cx = DEK_W / 2, cy = DEK_H / 2 - HUD_Y(6);
+    if (g_mira) {
+        int cx = DEK_W / 2, cy = DEK_H / 2;
         int mk = (g_hit_marker > 0) ? RAMP_RED + 30 : RAMP_GREY + 26;
         g_fb[cy][cx - HUD_X(3)] = (unsigned char)mk; g_fb[cy][cx + HUD_X(3)] = (unsigned char)mk;
         g_fb[cy - HUD_Y(3)][cx] = (unsigned char)mk; g_fb[cy + HUD_Y(3)][cx] = (unsigned char)mk;
     }
 
-    /* destello de daño: velo rojo que se cierra desde los bordes */
     if (g_pain_flash > 0) {
         int k = g_pain_flash;
         int y, x;
@@ -2682,82 +2759,26 @@ static void draw_hud(void)
    arma en primera persona (silueta simple al pie de pantalla)
    ============================================================ */
 
-static void draw_weapon(void)
-{
-    int cx = DEK_HUD_W / 2;                 /* centro en la rejilla de diseno */
-    int floor_y = DEK_HUD_H - 22;           /* apoyada en el panel del HUD */
-    int j, i;
-
-    /* Arma pegada al suelo: cubre solo el 20% inferior, como en Doom.
-       Todo lo que suba mas de floor_y-34 tapa a los enemigos. */
-
-    /* culata: trapecio ancho apoyado en la barra */
-    for (j = 0; j < 20; j++) {
-        int y = floor_y - j;
-        int halfw = 30 - j / 3;
-        int x0 = cx - halfw, x1 = cx + halfw;
-        for (i = x0; i <= x1; i++) {
-            int edge = (i <= x0 + 1 || i >= x1 - 1);
-            int shade = edge ? 22 : (i < cx - 6 ? 9 : (i > cx + 6 ? 12 : 5));
-            poner_esc(i, y, RAMP_DARK + shade);
-        }
-    }
-    /* cuerpo: sube estrechandose */
-    for (j = 0; j < 12; j++) {
-        int y = floor_y - 20 - j;
-        int halfw = 16 - j / 2;
-        int x0 = cx - halfw, x1 = cx + halfw;
-        for (i = x0; i <= x1; i++) {
-            int edge = (i <= x0 + 1 || i >= x1 - 1);
-            poner_esc(i, y, RAMP_DARK + (edge ? 24 : 11));
-        }
-    }
-    /* dos canones cortos */
-    for (j = 0; j < 14; j++) {
-        int y = floor_y - 32 - j;
-        for (i = -8; i <= 8; i++) {
-            int shade;
-            if (i == -8 || i == 8 || i == 0) shade = 20;
-            else if (i == -7 || i == 7 || i == -1 || i == 1) shade = 3;
-            else shade = 14;
-            poner_esc(cx + i, y, RAMP_DARK + shade);
-        }
-    }
-    /* manos: dos manchas a los lados de la culata */
-    for (j = 0; j < 10; j++) {
-        int y = floor_y - 6 - j;
-        int w = 8 - j / 2;
-        for (i = 0; i < w; i++) {
-            poner_esc(cx - 34 + i, y, RAMP_BRICK + 10 + j / 3);
-            poner_esc(cx + 34 - i, y, RAMP_BRICK + 10 + j / 3);
-        }
-    }
-    /* fogonazo en la boca del arma */
-    if (g_fire_flash > 0) {
-        int my = floor_y - 46;
-        int r = 3 + g_fire_flash;
-        for (j = -r; j <= r; j++)
-            for (i = -r; i <= r; i++) {
-                int px = cx + i, py = my + j;
-                double d2 = (double)(i * i + j * j);
-                if (d2 > (double)(r * r)) continue;
-                if (d2 < r * r * 0.3) poner_esc(px, py, RAMP_GREY + 31);
-                else if (d2 < r * r * 0.65) poner_esc(px, py, RAMP_AMBER + 31);
-                else poner_esc(px, py, RAMP_AMBER + 18);
-            }
-    }
-}
 
 /* ============================================================
    frame completo
    ============================================================ */
 /* texto grande con la fuente 3x5 ampliada: XXL para pantallas de estado */
+/* indice del glifo de un caracter (minusculas = mayusculas) */
+static int glifo_idx(char ch)
+{
+    const char *q;
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    q = strchr(g_font_orden, ch);
+    return q ? (int)(q - g_font_orden) : -1;
+}
+
 static void draw_text_big(int x, int y, const char *txt, int color, int esc)
 {
     int i, cx = x;
     for (i = 0; txt[i]; i++) {
-        int d = txt[i] - '0';
-        if (d >= 0 && d <= 9) {
+        int d = glifo_idx(txt[i]);
+        if (d >= 0) {
             int r, c2;
             for (r = 0; r < 5; r++)
                 for (c2 = 0; c2 < 3; c2++) {
@@ -2870,7 +2891,13 @@ void dek_render(void)
     dek_dibuja_malla();
     draw_parts(dirx, diry, planex, planey);
     draw_sprites(dirx, diry, planex, planey);
-    draw_weapon();
+    /* La interfaz la pinta EL JUEGO. El motor solo aporta lo suyo: mira,
+       destello de dano y sus propios mensajes. Si no hay juego enganchado
+       (out/dek: caja de arena), no hay interfaz: pantalla limpia. */
+    {
+        const dek_reglas_t *r = dek_reglas();
+        if (r && r->dibuja_hud) r->dibuja_hud();
+    }
     draw_hud();
     if (g_state != GS_PLAY) draw_overlay();
 }
