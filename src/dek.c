@@ -814,6 +814,12 @@ static double g_alcance;
 /* 1 = el mapa actual viene de un nivel cargado desde datos */
 static int g_nivel_cargado;
 int dek_nivel_marca_cargado(void) { g_nivel_cargado = 1; return 1; }
+/* Volver al nivel historico de pruebas. Sin esto, tras cargar un nivel de
+   datos el motor se quedaba pegado a el para siempre: las pruebas que
+   cargan un nivel y luego llaman a dek_init() se encontraban con el mapa
+   de la prueba anterior (fallaba en el telefono, donde el orden de las
+   pruebas es el mismo pero el estado pesa mas). */
+void dek_nivel_olvida(void) { g_nivel_cargado = 0; }
 
 /* ============================================================
    v8.3 — EXPORTAR EL NIVEL A DATOS

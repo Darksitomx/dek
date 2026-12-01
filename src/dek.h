@@ -173,6 +173,8 @@ extern int        g_nivel_puerta_c, g_nivel_puerta_f;
 extern int        g_nivel_techo_base;
 
 void dek_nivel_limpia(void);
+void dek_nivel_olvida(void);   /* vuelve al nivel historico (quita el de datos) */
+int  dek_nivel_marca_cargado(void);
 int  dek_nivel_carga(const char *ruta);
 int  dek_paquete_carga(const char *ruta_dekn);
 int  dek_nivel_exporta(const char *ruta);       /* vuelca el nivel actual a JSON */

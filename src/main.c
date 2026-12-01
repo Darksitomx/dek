@@ -388,6 +388,8 @@ static int test_anchos(void)
                    an, an, an * al);
         }
         remove(ruta);
+        dek_nivel_olvida();      /* que la siguiente prueba parta del nivel historico */
+        dek_init();
     }
     return fallos;
 }
