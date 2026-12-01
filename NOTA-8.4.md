@@ -1,6 +1,7 @@
 # DEK 8.4 — motor y juego separados, y The Backrooms
 
-Fecha: 26 de noviembre de 2026. Commit: `714a8f6` (sobre el 8.3 `cb2afd4`).
+Fecha: 26 de noviembre de 2026. Commits: `714a8f6` y `58c3691` + `493868f` (8.4.1), sobre el 8.3 `cb2afd4`.
+Repo: https://github.com/Darksitomx/dek
 
 ## Lo que pediste, y lo que hay
 
@@ -123,3 +124,57 @@ por filas en vez de triangulitos, y las paredes van por columna.
   `repo`) o generes `ssh-keygen` y subas la pública.
 - Backrooms: un "algo" que te siga (el miedo necesita una presencia).
 - 8.5: preview WASM del Studio.
+
+
+## 7. 8.4.1 — el fallo que solo se veía con niveles pequeños
+
+Al probar el Studio contra el motor salió que un nivel de 24×24 se veía con
+los materiales cambiados: moqueta en el techo, placas en el suelo.
+
+**Causa**: el cargador volcaba muros, alturas y materiales **en lineal** sobre
+el mapa de 48×48. Un nivel de 24 columnas metía su fila 2 dentro de la fila 1
+del motor, la 3 en la 1 y media… total, cada celda acababa con el material de
+otra. Con los niveles de 48×48 de Backrooms no se notaba (48 = 48, el lineal
+coincide).
+
+**Arreglo** (`src/dek_nivel.c`): prescan de `ancho`/`alto`, los muros se
+colocan fila a fila con el ancho del nivel y las cinco tablas de celdas pasan
+por `vuelca_filas()`.
+
+De paso, dos cosas más que aparecieron:
+
+- **El motor se inventaba llave y puerta**. `g_nivel_puerta_c/f` salían sin
+  inicializar, así que un nivel sin puerta dejaba un disparador fantasma en la
+  celda (0,0) y el objetivo del juego apuntaba a la nada. Ahora `-1` = no hay.
+- **`dek_nivel_olvida()`**: tras cargar un nivel de datos, el motor no volvía
+  nunca al nivel histórico de pruebas. Se notaba solo en el teléfono
+  (`./out/dek-clasico --test` fallaba con «no consiguió la llave»).
+
+**Test nuevo** `test_anchos()`: genera niveles de 24 y 32 con bandas de
+material y comprueba las 1 600 celdas, una a una. Verificado que **falla**
+(528 celdas mal) si se quita el arreglo.
+
+## 8. Studio
+
+- Exporta e importa `mat_techo` (antes el techo se perdía al guardar).
+- La herramienta «techo» pinta el material del **techo**, no el de la pared.
+- El mapa 2D pinta el suelo con su color real; «alturas» usa suelo y techo.
+- Su RLE ya usa el separador `:` — **antes exportaba niveles que el motor
+  leía mal**, porque `50`+`1` se interpretaba como 501 copias.
+- Cadena verificada: exportar desde el Studio → `./out/dek --nivel-datos` →
+  captura correcta.
+
+## 9. Estado del repo
+
+```
+Darksitomx/dek  (master)
+ 493868f  dek_nivel_olvida(): el motor puede volver al nivel historico
+ 58c3691  8.4.1: los niveles de cualquier ancho se cargan en su fila
+ 4d0d8bb  repo limpio: fuera binarios, capturas sueltas y APKs historicas
+ d3f27c4  DEK 8.4: nota de la version y capturas
+ 714a8f6  DEK 8.4: motor y juego separados, mapa 48x48, materiales reales...
+ cb2afd4  DEK 8.3: motor con niveles desde datos, DekScript (compilador + VM)
+```
+
+El teléfono (`~/dek`) está en `origin/master` y compila los tres binarios con
+`gcc` de Termux; `--test` en verde en los dos binarios con pruebas.
