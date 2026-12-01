@@ -347,7 +347,12 @@ static int test_anchos(void)
     for (k = 0; k < 2; k++) {
         int an = anchos[k], al = anchos[k], y, x, malos = 0;
         FILE *f;
-        snprintf(ruta, sizeof ruta, "/tmp/dek-test-ancho%d.json", an);
+        /* en Android/Termux no hay /tmp: se escribe al lado del binario */
+        {
+            const char *dir = getenv("TMPDIR");
+            if (!dir || !*dir) dir = ".";
+            snprintf(ruta, sizeof ruta, "%s/dek-test-ancho%d.json", dir, an);
+        }
         f = fopen(ruta, "wb");
         if (!f) { printf("  FALLO no puedo escribir %s\n", ruta); return 1; }
         fprintf(f, "{\"formato\":\"dek-nivel/1\",\"nombre\":\"ancho%d\",\"ancho\":%d,\"alto\":%d,",
