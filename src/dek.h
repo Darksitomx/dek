@@ -1,0 +1,190 @@
+/* DEK — interfaz publica del nucleo, independiente de plataforma */
+#ifndef DEK_ENGINE_H
+#define DEK_ENGINE_H
+
+/* Resolucion interna del framebuffer. Se puede sobrescribir al compilar
+   (-DDEK_W=480 -DDEK_H=300) para medir el coste de subirla. */
+#ifndef DEK_W
+#define DEK_W     640
+#endif
+#ifndef DEK_H
+#define DEK_H     400
+#endif
+#define DEK_MAP_W 24
+#define DEK_MAP_H 24
+#ifndef DEK_TEX_W
+#define DEK_TEX_W 128
+#endif
+#ifndef DEK_TEX_H
+#define DEK_TEX_H 128
+#endif
+#define DEK_NTEX  9
+#define DEK_PI    3.14159265358979323846
+
+/* ------------------------------------------------------------
+   MODELOS 3D. Una malla suelta (vertedor/puerta/lo que sea) que se dibuja
+   con el mismo rasterizador que el mundo: mismas caras, mismo z-buffer.
+   La malla se define una vez en su espacio local (x,y en planta, z arriba)
+   y se coloca con posicion, giro y escala.
+   ------------------------------------------------------------ */
+#define DEK_MODELO_MAXV 256
+#define DEK_MODELO_MAXF 256
+
+typedef struct {
+    float x, y, z;          /* posicion LOCAL del vertice */
+} dek_mv_t;
+
+typedef struct {
+    int   v[4];             /* indices de vertice (3 o 4) */
+    int   nv;
+    float u[4], vv[4];      /* coordenada de textura por vertice */
+    int   tex, ramp;        /* textura y rampa de la paleta */
+    float nx, ny, nz;       /* normal LOCAL, para el sombreado */
+} dek_mf_t;
+
+typedef struct {
+    char       nombre[24];
+    int        nv, nf;
+    dek_mv_t  v[DEK_MODELO_MAXV];
+    dek_mf_t  f[DEK_MODELO_MAXF];
+} dek_modelo_t;
+
+/* crea/rellena un modelo vacio por nombre y devuelve su indice (-1 si no cabe) */
+int  dek_modelo_nuevo(const char *nombre);
+/* anade un vertice al modelo y devuelve su indice */
+int  dek_modelo_vertice(int modelo, float x, float y, float z);
+/* anade una cara: 4 indices, o 3 si d < 0 */
+int  dek_modelo_cara(int modelo, int a, int b, int c, int d,
+                     int tex, int ramp, float nx, float ny, float nz);
+/* lo coloca en el mundo. yaw en radianes, esc escala uniforme */
+int  dek_modelo_dibuja(int modelo, float x, float y, float z,
+                        float yaw, float esc);
+/* cuantos modelos hay y sus datos (para pruebas) */
+int  dek_modelo_cuantos(void);
+const dek_modelo_t *dek_modelo(int i);
+
+typedef struct {
+    double x, y, dir;
+    double move, strafe, turn;   /* -1..1 */
+    int health, ammo, fps;
+    double cool;              /* enfriamiento del disparo */
+} dek_player_t;
+
+typedef struct {
+    double move, strafe, turn;   /* -1..1 */
+    double pitch;                /* -1..1: mirar abajo/arriba */
+    int    fire;                 /* 1 en el frame del disparo */
+    int    fps;
+} dek_input_t;
+
+void  dek_init(void);
+void  dek_tick(double dt, const dek_input_t *in);
+void  dek_render(void);
+
+const unsigned char *dek_frame(void);      /* DEK_W*DEK_H indices de paleta */
+const unsigned char *dek_frame_rgb(void);  /* DEK_W*DEK_H*3 */
+const unsigned char *dek_palette(void);    /* 256*3 */
+dek_player_t *dek_player(void);
+
+int  dek_nthings(void);
+int  dek_thing_alive(int i);
+void dek_thing_pos(int i, double *x, double *y);
+int  dek_kills(void);
+void dek_gallery_clear(void);
+void dek_gallery_sala(int x0, int y0, int x1, int y1);
+/* tipos de enemigo (indices de g_enemy[]) */
+#define EK_GRUNT    0
+#define EK_RUNNER   1
+#define EK_SPITTER  2
+#define EK_BRUTE    3
+
+void dek_gallery_add(double x, double y, int kind, int state);
+void dek_dibuja_enemigo(int sx0, int sy0, int sw, int sh, double dist, int kind, int estado);
+const char *dek_enemigo_nombre(int kind);
+void dek_rotulo(int x, int y, const char *txt, int ramp, int esc);
+/* rampas de color publicas, para quien dibuje en el framebuffer */
+#define RAMP_GREY   0
+#define RAMP_BRICK  32
+#define RAMP_TECH   64
+#define RAMP_BLUE   96
+#define RAMP_RED    128
+#define RAMP_AMBER  160
+#define RAMP_TEAL   192
+#define RAMP_DARK   224
+void dek_set_player(double x, double y, double dir);
+int  dek_estado(void);
+int  dek_nivel(void);
+int  dek_tiene_llave(void);
+int  dek_puerta_abierta(void);
+int  dek_vidas(void);
+int  dek_bajas(void);
+int  dek_meta(void);
+double dek_objetivo(double *x, double *y);
+int  dek_celda_libre(int x, int y);
+int  dek_ruta(double x1, double y1, double x2, double y2, double *wx, double *wy);
+int  dek_vision(double x1, double y1, double x2, double y2);
+int  dek_camino_libre(double x, double y, double tx, double ty, double ang, double largo);
+
+double dek_time(void);
+void   dek_advance_clock(double dt);
+
+/* ------------------------------------------------------------
+   NIVEL DESDE DATOS  (v8.3)
+   El mapa deja de estar cosido en C: un nivel es un JSON dentro de un
+   paquete .dekn. Estas son las tablas que el cargador rellena y que el
+   resto del motor consulta en tiempo de ejecucion.
+   ------------------------------------------------------------ */
+#define DEK_MAX_OBJ    128
+#define DEK_MAX_ENEM    64
+#define DEK_MAX_NOMBRES 16
+
+typedef struct {
+    char   nombre[24];
+    char   textura[24];
+    double x, y, alto, radio;
+    int    bloquea;
+} dek_obj_t;
+
+typedef struct {
+    double x, y;
+    int    tipo;
+} dek_enem_t;
+
+extern signed char g_mapa[DEK_MAP_H][DEK_MAP_W];       /* 0 libre, >0 pared, 9 puerta */
+extern signed char g_piso[DEK_MAP_H][DEK_MAP_W];       /* altura del suelo, en escalones */
+extern signed char g_techo[DEK_MAP_H][DEK_MAP_W];      /* altura del techo, en escalones */
+extern signed char g_mat_piso[DEK_MAP_H][DEK_MAP_W];   /* id de material del suelo */
+extern signed char g_mat_pared[DEK_MAP_H][DEK_MAP_W];  /* id de material de la pared */
+
+extern dek_obj_t  g_nivel_obj[DEK_MAX_OBJ];
+extern int        g_nivel_nobj;
+extern dek_enem_t g_nivel_enem[DEK_MAX_ENEM];
+extern int        g_nivel_nenem;
+extern char       g_nivel_nombre[40];
+extern char       g_nivel_cielo[16];
+extern char       g_nivel_tags[DEK_MAX_NOMBRES][24];
+extern int        g_nivel_ntags;
+extern double     g_nivel_spawn_x, g_nivel_spawn_y, g_nivel_spawn_dir;
+extern int        g_nivel_meta;
+extern double     g_nivel_salida_x, g_nivel_salida_y;
+extern double     g_nivel_llave_x, g_nivel_llave_y;
+extern int        g_nivel_puerta_c, g_nivel_puerta_f;
+extern int        g_nivel_techo_base;
+
+void dek_nivel_limpia(void);
+int  dek_nivel_carga(const char *ruta);
+int  dek_paquete_carga(const char *ruta_dekn);
+int  dek_nivel_exporta(const char *ruta);       /* vuelca el nivel actual a JSON */
+
+/* --- puentes para DekScript (la API que el lenguaje puede tocar) --- */
+void   dek_mensaje(const char *txt);            /* mensaje en el HUD */
+double dek_altura_suelo(double x, double y);    /* altura del suelo en un punto */
+int    dek_solido(int cx, int cy);
+void   dek_suma_puntos(int n);
+int    dek_puntos(void);
+void   dek_pon_vida(int v);
+int    dek_tecla_pulsada(void);
+void   dek_hud_mensaje(const char *txt);
+int    dek_hud_mensaje_vivo(void);   /* .dekn (zip) o nivel.json */
+
+#endif /* DEK_ENGINE_H */

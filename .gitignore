@@ -1,0 +1,10 @@
+out/
+android/build/
+android/*.apk
+android/*.idsig
+android/debug.keystore
+*.o
+*.so
+*.dksc
+*.png
+!studio/*.png

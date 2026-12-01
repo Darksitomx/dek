@@ -1,0 +1,45 @@
+// ============================================================
+// puerta.dks — el ejemplo de la propuesta, compilado y ejecutable
+// Demuestra: %Params, %State, !Event, !On, ~When, ~Otherwise,
+//            ~Emit, ~Stop, ~Pause, <- , params. y state.
+// ============================================================
+
+@Editor(category: "Gameplay", icon: "door", display: "Puerta")
+
+#Component Puerta {
+    %Params {
+        llave: Symbol = :llave_roja;
+        angulo: Float = 90.0;
+        velocidad: Float = 2.0;
+    }
+
+    %State {
+        abierta: Bool = false;
+        intentos: Int = 0;
+    }
+
+    !Event IntentarAbrir(actor: Entity, llave: Symbol)
+    !Event Abierta(actor: Entity)
+    !Event Bloqueada(actor: Entity, motivo: Symbol)
+
+    !On IntentarAbrir(actor, llave) {
+        state.intentos <- state.intentos + 1;
+
+        ~When llave == params.llave {
+            state.abierta <- true;
+            ui::mensaje("La puerta se abre.");
+            ~Emit Abierta(actor);
+        }
+        ~Otherwise {
+            ui::mensaje("Cerrada. Necesitas la llave roja.");
+            ~Emit Bloqueada(actor, :incorrecta);
+        }
+    }
+
+    !On Abierta(actor) {
+        audio::play("puerta_abriendose");
+        ~Pause params.velocidad;
+        ui::mensaje("La puerta esta abierta.");
+        juego::suma_puntos(25);
+    }
+}
