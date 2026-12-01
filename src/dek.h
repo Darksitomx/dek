@@ -175,6 +175,7 @@ extern int        g_nivel_techo_base;
 void dek_nivel_limpia(void);
 void dek_nivel_olvida(void);   /* vuelve al nivel historico (quita el de datos) */
 int  dek_nivel_marca_cargado(void);
+int  dek_nivel_es_historico(void);  /* 1 = nivel cosido en el motor, 0 = de datos */
 int  dek_nivel_carga(const char *ruta);
 int  dek_paquete_carga(const char *ruta_dekn);
 int  dek_nivel_exporta(const char *ruta);       /* vuelca el nivel actual a JSON */
@@ -221,6 +222,35 @@ void dek_disparador_mueve(int id, double x, double y);
 void dek_disparador_quita(int id);
 int  dek_disparador_tomado(int id);
 void dek_celda_pon(int cx, int cy, int material);   /* el juego cierra/abre */
+
+/* ---- API de EDICION (editor de niveles dentro del motor) ---- */
+int  dek_mapa_ancho(void);
+int  dek_mapa_alto(void);
+void dek_material_pared_pon(int cx, int cy, int m);
+void dek_material_piso_pon(int cx, int cy, int m);
+void dek_material_techo_pon(int cx, int cy, int m);
+void dek_altura_suelo_pon(int cx, int cy, int z);
+void dek_altura_techo_pon(int cx, int cy, int z);
+void dek_spawn_pon(double x, double y, double dir);
+void dek_salida_pon(double x, double y);
+int  dek_ramp_de_material(int m);
+
+/* ---- rampas y colores: el juego colorea su interfaz ---- */
+enum {
+    DEK_GRIS = 0, DEK_LADRILLO = 1, DEK_TEC = 2, DEK_AZUL = 3,
+    DEK_ROJO = 4, DEK_AMBAR = 5, DEK_TURQUESA = 6, DEK_OSCURO = 7
+};
+unsigned char dek_color(int rampa, int tono);   /* tono 0..31 */
+void dek_limpia(unsigned char color);          /* borra el framebuffer */
+void dek_capa_ui(void);   /* capa superior (menu/editor); la define la app */
+
+/* que celda estas mirando (para editar y para apuntar) */
+int  dek_celda_mirada(int *cx, int *cy);
+
+/* objetos del nivel desde fuera (editor) */
+int  dek_nivel_obj_pon(const char *nombre, double x, double y,
+                       double alto, double radio, int bloquea);
+int  dek_nivel_exporta(const char *ruta);
 void ds_evento(const char *nombre, int valor);      /* reglas en DekScript */
 
 /* --- luz del jugador (el juego decide si hay linterna) --- */

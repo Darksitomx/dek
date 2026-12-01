@@ -58,20 +58,30 @@ static void nivel_inicia(int n)
 
     /* los disparadores vienen de los DATOS del nivel; el juego solo los
        recoloca segun sus tablas y decide que significan */
-    dek_disparador_mueve(D_LlAVE, g_llave[g_nivel][0], g_llave[g_nivel][1]);
-    dek_disparador_dibujo(D_LlAVE, 1);
-    if (g_llave_cogida[g_nivel]) dek_disparador_quita(D_LlAVE);
+    /* la llave tambien es del nivel historico: si el nivel es de datos, sus
+       disparadores los pone su propio fichero */
+    if (dek_nivel_es_historico()) {
+        dek_disparador_mueve(D_LlAVE, g_llave[g_nivel][0], g_llave[g_nivel][1]);
+        dek_disparador_dibujo(D_LlAVE, 1);
+    }
+    if (g_llave_cogida[g_nivel] && dek_nivel_es_historico()) dek_disparador_quita(D_LlAVE);
 
     /* la puerta: el juego cierra las TRES celdas del pasillo y le dice al
-       motor cuales son; el motor solo abre lo que el juego le deja */
-    celdas[0] = g_puerta_c[g_nivel] - 1; celdas[1] = g_puerta_f[g_nivel];
-    celdas[2] = g_puerta_c[g_nivel];     celdas[3] = g_puerta_f[g_nivel];
-    celdas[4] = g_puerta_c[g_nivel] + 1; celdas[5] = g_puerta_f[g_nivel];
-    dek_celda_pon(celdas[0], celdas[1], 9);
-    dek_celda_pon(celdas[2], celdas[3], 9);
-    dek_celda_pon(celdas[4], celdas[5], 9);
-    dek_disparador_puerta(D_PUERTA, g_puerta_c[g_nivel] + 0.5,
-                          g_puerta_f[g_nivel] + 0.5, 3, celdas);
+       motor cuales son; el motor solo abre lo que el juego le deja.
+       SOLO si el nivel es el historico: si el nivel viene de datos (un
+       .json del Studio o del editor del telefono) el juego no tiene por que
+       saber donde esta el pasillo, y cerrar celdas a ciegas tapiaba el mapa
+       del jugador. En ese caso la puerta no existe. */
+    if (dek_nivel_es_historico()) {
+        celdas[0] = g_puerta_c[g_nivel] - 1; celdas[1] = g_puerta_f[g_nivel];
+        celdas[2] = g_puerta_c[g_nivel];     celdas[3] = g_puerta_f[g_nivel];
+        celdas[4] = g_puerta_c[g_nivel] + 1; celdas[5] = g_puerta_f[g_nivel];
+        dek_celda_pon(celdas[0], celdas[1], 9);
+        dek_celda_pon(celdas[2], celdas[3], 9);
+        dek_celda_pon(celdas[4], celdas[5], 9);
+        dek_disparador_puerta(D_PUERTA, g_puerta_c[g_nivel] + 0.5,
+                              g_puerta_f[g_nivel] + 0.5, 3, celdas);
+    }
     if (!g_llave_cogida[g_nivel]) dek_mensaje("Busca la llave.");
 }
 

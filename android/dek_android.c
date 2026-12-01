@@ -29,6 +29,14 @@
 #include "dek.h"
 #include "dek_audio.h"
 
+/* pantallas de la aplicacion (android/ui_dek.c) */
+void ui_pulsa(int mx, int my, int tipo);
+void ui_hover(int mx, int my);
+void ui_avanza(double dt);
+int  ui_pantalla(void);
+int  ui_juego_activo(void);
+int  ui_quiere_salir(void);
+
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  "DEK", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "DEK", __VA_ARGS__)
 
@@ -281,6 +289,34 @@ static void tactil(void)
 
     memset(&g_in, 0, sizeof g_in);
 
+    /* Si la pantalla activa es menu o editor, los dedos son de la UI: se
+       pasan a coordenadas de la rejilla 320x200 y ui_dek decide. */
+    if (ui_pantalla() != 1) {
+        int i;
+        double vw, vh, esc;
+        if ((double)g_ancho * DEK_H <= (double)g_alto * DEK_W) {
+            vw = g_ancho; vh = (double)g_ancho * DEK_H / DEK_W;
+        } else {
+            vh = g_alto; vw = (double)g_alto * DEK_W / DEK_H;
+        }
+        esc = vw / DEK_HUD_W;
+        if (esc <= 0) esc = 1;
+        for (i = 0; i < 10; i++) {
+            int mx, my;
+            if (!g_dedos[i].activo) continue;
+            mx = (int)(((double)g_dedos[i].x - (g_ancho - vw) / 2.0) / esc);
+            my = (int)(((double)g_dedos[i].y - (g_alto - vh) / 2.0) / esc);
+            if (mx < 0 || my < 0 || mx >= DEK_HUD_W || my >= DEK_HUD_H) {
+                /* fuera del lienzo: un toque en el borde superior izquierdo
+                   durante un segundo vuelve al menu (gesto de salida) */
+                if (g_dedos[i].y < 8 && g_dedos[i].x < 8) ui_pulsa(0, 0, 3);
+                continue;
+            }
+            ui_pulsa(mx, my, 0);
+        }
+        return;
+    }
+
     /* izquierda: el punto donde apoyas es el centro del joystick */
     if (izq >= 0) {
         float dx = g_dedos[izq].x - g_dedos[izq].ox;
@@ -392,6 +428,7 @@ static void egl_cierra(void)
 }
 
 /* ---------------- hilo del juego ---------------- */
+static struct android_app *g_app;      /* para cerrar la actividad al SALIR */
 static pthread_t g_hilo;
 static volatile int g_hilo_listo;
 
@@ -403,6 +440,8 @@ static void *hilo_juego(void *arg)
     if (!egl_inicia()) { LOGE("no hay EGL"); return NULL; }
     if (!gl_inicia()) { LOGE("no hay GL"); return NULL; }
 
+    /* Se arranca en el MENU: el motor ya no trae juego dentro, asi que
+       dek_init() aqui deja una caja de arena y la pantalla la pone ui_dek.c */
     dek_init();
     dek_audio_init();
     audio_inicia();
@@ -414,14 +453,17 @@ static void *hilo_juego(void *arg)
         int pasos = 0;
         t_ahora = ahora();
         while (t_ahora - t_logica >= 1.0 / 90.0 && pasos < 4) {
-            dek_tick(1.0 / 90.0, &g_in);
-            t_logica += 1.0 / 90.0;
+            double dt = 1.0 / 90.0;
+            if (ui_juego_activo()) dek_tick(dt, &g_in);   /* en el menu no se juega */
+            ui_avanza(dt);
+            t_logica += dt;
             pasos++;
         }
         if (pasos == 4) t_logica = t_ahora;      /* no espiralizar */
 
         dek_render();
         gl_dibuja();
+        if (ui_quiere_salir()) break;      /* SALIR del menu: cierre limpio */
 
         {
             double sobra = (1.0 / 60.0) - (ahora() - t_ahora);
@@ -435,6 +477,7 @@ static void *hilo_juego(void *arg)
     }
     if (g_stream) { aa.parar(g_stream); aa.cerrar(g_stream); g_stream = NULL; }
     egl_cierra();
+    ANativeActivity_finish(g_app);         /* vuelve al lanzador, no mata el proceso */
     LOGE("hilo del juego terminado");
     return NULL;
 }
@@ -468,6 +511,7 @@ static void app_cmd(struct android_app *app, int32_t cmd)
 __attribute__((visibility("default")))
 void android_main(struct android_app *app)
 {
+    g_app = app;
     app->onAppCmd = app_cmd;
     app->onInputEvent = maneja_entrada;
 

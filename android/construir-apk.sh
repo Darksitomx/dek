@@ -57,13 +57,13 @@ XML
     --manifest "$AQUI/AndroidManifest.xml" \
     --min-sdk-version $MIN_SDK \
     --target-sdk-version 35 \
-    --version-code 8 --version-name 1.8 \
+    --version-code 85 --version-name 8.5 \
     "$SALIDA/res/recursos.zip"
 
 echo "[3/6] libreria nativa libdek.so"
 CFLAGS="-O2 -std=c99 -Wall -Wextra -fPIC -DANDROID -DNDEBUG"
 GLUE="$NDK/sources/android/native_app_glue"
-INCS="-I$MOTOR/src -I$GLUE"
+INCS="-I$MOTOR/src -I$MOTOR/games -I$MOTOR/games/backrooms -I$GLUE"
 # Lista explicita de fuentes del motor: si se anade un .c nuevo hay que
 # anadirlo aqui. Antes faltaba dek_faces.c y el .so salia con simbolos sin
 # resolver (dek_dibuja, dek_distancias): Android cargaba la libreria y la app
@@ -71,11 +71,19 @@ INCS="-I$MOTOR/src -I$GLUE"
 # Todos los .c del motor menos main.c (que es la consola de pruebas). Asi
 # cualquier fichero nuevo entra solo: la lista fija se quedo vieja al anadir
 # dek_faces.c y el APK salio con simbolos sin resolver.
-FUENTES="$(ls "$MOTOR"/src/*.c | grep -v '/main\.c$') $AQUI/dek_android.c"
+# El .so lleva: el motor, la capa Android, las PANTALLAS (menu/editor) y
+# LOS DOS JUEGOS. El main detecta el juego por simbolo debil, pero aqui se
+# enlazan los dos y ui_dek elige con dek_reglas_engancha().
+FUENTES="$(ls "$MOTOR"/src/*.c | grep -v '/main\.c$') \
+         $MOTOR/games/reglas-clasico.c \
+         $MOTOR/games/backrooms/reglas-backrooms.c \
+         $AQUI/ui_dek.c $AQUI/dek_android.c"
+RUTA_DATOS="-DDEK_RUTA_SALIDA=\"/data/data/org.dek.run/files\""
 
 compila_abi() {
   local abi="$1" triple="$2"
   local obj="$SALIDA/obj/$abi"
+  rm -rf "$obj"                 # objetos viejos = simbolos duplicados
   mkdir -p "$obj/lib"
   local cc="$TOOL/${triple}${API_AUDIO}-clang"
   [ -x "$cc" ] || { echo "  sin compilador para $abi ($cc), se omite"; return 0; }
@@ -84,8 +92,8 @@ compila_abi() {
   # son C99 puro y no tocan Android
   local f o
   for f in $FUENTES; do
-    o="$obj/$(basename "${f%.c}").o"
-    "$cc" $CFLAGS $INCS -c "$f" -o "$o"
+    o="$obj/$(echo "${f#$MOTOR/}" | tr "/" "_" | sed "s/\.c$//").o"
+    "$cc" $CFLAGS $RUTA_DATOS $INCS -c "$f" -o "$o"
   done
   # glue del NDK: gestiona el ciclo de vida de NativeActivity por nosotros
   "$cc" $CFLAGS $INCS -c "$GLUE/android_native_app_glue.c" -o "$obj/glue.o"
@@ -172,4 +180,5 @@ fi
 
 echo
 ls -la "$AQUI/dek-run.apk"
-echo "APK listo: $AQUI/dek-run.apk"
+cp "$AQUI/dek-run.apk" "$AQUI/dek-run-8.5.apk"
+echo "APK listo: $AQUI/dek-run.apk  (copia: dek-run-8.5.apk)"

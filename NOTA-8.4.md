@@ -239,3 +239,82 @@ out/dek             --test  → TODO OK     (motor: colisión, imagen, anchos)
 out/dek-clasico     --test  → TODO OK     (clásico: llave, puerta, nivel)
 out/dek-backrooms   --test  → TODO OK     (Backrooms: recorrido hasta la salida)
 ```
+
+
+## 11. La APK 8.5: programar, ver el mapa y compilar en el teléfono
+
+`android/dek-run-8.5.apk` — 213 597 B, firmada, arm64-v8a + armeabi-v7a.
+
+Al abrirla sale un **MENU** con seis botones:
+
+```
+JUGAR CLASICO      |  NIVEL BACKROOMS
+JUGAR BACKROOMS    |  COMPILAR NIVEL
+EDITOR DE NIVELES  |  SALIR
+```
+
+### El editor
+
+El mundo se ve **en 3D** (es el motor, así que ya se ve cómo queda) y abajo
+hay dos filas de botones:
+
+```
+PARED BORRA SUELO TECHO MAT P MAT T SPAWN SALIDA OBJ COMP
+[1][2][3][4][5][6][7][8][9]   <- paleta: el color REAL de cada material
+```
+
+- Se pinta **lo que miras**: `dek_celda_mirada()` lanza el rayo de la vista
+  y devuelve la celda de la pared. Giras con el dedo y tocas.
+- Cada celda guarda **su** material de pared, suelo y techo por separado.
+- SPAWN y SALIDA se ponen donde miras.
+- **COMP** (compilar) escribe `nivel-editado.json` en el directorio privado
+  de la app, con el mismo formato que come el motor.
+
+### Lo que hubo que añadir al motor (y por qué es del motor)
+
+```c
+int  dek_mapa_ancho(void);  int dek_mapa_alto(void);
+void dek_material_pared_pon(int cx, int cy, int m);   /* y piso/techo */
+void dek_altura_suelo_pon(int cx, int cy, int z);     /* y techo */
+void dek_spawn_pon(x, y, dir);   void dek_salida_pon(x, y);
+int  dek_celda_mirada(int *cx, int *cy);   /* que celda apuntas */
+int  dek_nivel_exporta(const char *ruta);  /* compilar */
+void dek_capa_ui(void);   /* capa superior; la define la app, no el motor */
+```
+
+Las pantallas (menú y editor) viven en `android/ui_dek.c` y están dibujadas
+con los pinceles del motor: `dek_rect`, `dek_texto`, `dek_panel` y
+`dek_color(rampa, tono)`. **El motor no sabe que existe un menú.**
+
+### El exportador estaba roto
+
+`dek_nivel_exporta()` no escribía `mat_piso`, `mat_pared` ni `mat_techo`, y
+su RLE iba **sin el separador `:`** (el fallo del 8.4.1 otra vez, pero al
+escribir). Compilar un nivel habría producido un fichero que el motor lee
+mal. Ahora escribe los materiales, los objetos y los enemigos reales, y hay
+un test de **ida y vuelta**: cargar → exportar → cargar sin perder una celda
+de las 2 304.
+
+### El juego clásico ya no rompe niveles ajenos
+
+`reglas-clasico.c` ponía su puerta y su llave en celdas fijas (13,22 y
+20.5,2.5) **aunque el nivel viniera de datos**: un mapa hecho en el editor
+acababa con una pared de puerta en mitad del salón. Ahora solo lo hace si
+`dek_nivel_es_historico()` — el nivel cosido en el motor.
+
+### Prueba de extremo a extremo
+
+```
+pintar un cuarto de 8x8 con pared roja, moqueta, placas y un escalon
+compilar      -> nivel-editado.json
+cargarlo      -> materiales 8/2/3 y el escalon, en su celda
+darle al juego-> el jugador nace en el spawn del editor
+OK   editor -> compilar -> cargar
+```
+
+### Cómo instalarla
+
+Copia `android/dek-run-8.5.apk` al teléfono y tócalo (o `adb install -r`).
+Desde Termux no se puede: SELinux no deja que `pm install` lea ficheros del
+almacenamiento de la app (`avc: denied`). El APK ya está también en
+`~/dek-run-8.5.apk` y en `~/Download/` del teléfono.

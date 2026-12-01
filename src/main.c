@@ -449,6 +449,54 @@ static int test_backrooms(void)
     return fallos;
 }
 
+/* Ida y vuelta de datos: cargar un nivel, exportarlo con el motor y volver
+   a cargarlo tiene que dar EXACTAMENTE el mismo mapa, alturas y materiales.
+   Es lo que hace el boton COMPILAR del editor. */
+static int test_exporta(void)
+{
+    const dek_reglas_t *guardado = dek_reglas();
+    signed char mp[DEK_MAP_H][DEK_MAP_W], mt[DEK_MAP_H][DEK_MAP_W], mw[DEK_MAP_H][DEK_MAP_W];
+    int y, x, fallos = 0, malos = 0;
+    const char *dir = getenv("TMPDIR");
+    char ruta[256];
+    if (!dir || !*dir) dir = ".";
+
+    dek_reglas_engancha(NULL);
+    dek_nivel_carga("games/backrooms/nivel-2.json");
+    dek_init();
+    for (y = 0; y < DEK_MAP_H; y++)
+        for (x = 0; x < DEK_MAP_W; x++) {
+            mp[y][x] = g_mat_piso[y][x]; mt[y][x] = g_mat_techo[y][x]; mw[y][x] = g_mat_pared[y][x];
+        }
+
+    snprintf(ruta, sizeof ruta, "%s/dek-test-export.json", dir);
+    if (!dek_nivel_exporta(ruta)) {
+        printf("  FALLO no pude exportar el nivel\n");
+        dek_reglas_engancha(guardado);
+        return 1;
+    }
+    dek_nivel_olvida();
+    if (!dek_nivel_carga(ruta)) {
+        printf("  FALLO el nivel exportado no se puede volver a cargar\n");
+        remove(ruta);
+        dek_reglas_engancha(guardado);
+        return 1;
+    }
+    dek_init();
+    for (y = 0; y < DEK_MAP_H; y++)
+        for (x = 0; x < DEK_MAP_W; x++)
+            if (mp[y][x] != g_mat_piso[y][x] || mt[y][x] != g_mat_techo[y][x] ||
+                mw[y][x] != g_mat_pared[y][x]) malos++;
+    if (malos) { printf("  FALLO ida y vuelta: %d celdas cambiaron\n", malos); fallos++; }
+    else printf("  OK   ida y vuelta del nivel (%dx%d) sin perder una celda\n", DEK_MAP_W, DEK_MAP_H);
+
+    remove(ruta);
+    dek_nivel_olvida();
+    dek_reglas_engancha(guardado);
+    dek_init();
+    return fallos;
+}
+
 static int test_audio(const char *ruta)
 {
     static short buf[TRAMO * SFX_COUNT];
@@ -948,6 +996,7 @@ int main(int argc, char **argv)
         else printf("  (sin juego enlazado: caja de arena, se saltan las pruebas de juego)\n");
         fallos = test_colision(NULL);
         fallos += test_anchos();
+        fallos += test_exporta();
         if (juego_clasico) {          /* llave, puerta y meta son SUYAS */
             fallos += test_juego();
             fallos += test_nivel();

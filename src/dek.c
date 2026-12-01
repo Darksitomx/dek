@@ -864,7 +864,30 @@ int dek_nivel_marca_cargado(void) { g_nivel_cargado = 1; return 1; }
    cargan un nivel y luego llaman a dek_init() se encontraban con el mapa
    de la prueba anterior (fallaba en el telefono, donde el orden de las
    pruebas es el mismo pero el estado pesa mas). */
-void dek_nivel_olvida(void) { g_nivel_cargado = 0; }
+int  dek_nivel_es_historico(void) { return g_nivel_cargado ? 0 : 1; }
+
+void dek_nivel_olvida(void)
+{
+    int y, x;
+    g_nivel_cargado = 0;
+    /* No basta con bajar la bandera: los DATOS del nivel cargado siguen en
+       las tablas. Si se dejan, el nivel historico hereda spawn, salida,
+       materiales y objetos del otro (el bot del clasico aparecia dentro de
+       una pared y moria). Se vuelve todo a cero y map_init reconstruye. */
+    for (y = 0; y < DEK_MAP_H; y++)
+        for (x = 0; x < DEK_MAP_W; x++) {
+            g_mat_piso[y][x] = 0;
+            g_mat_pared[y][x] = 3;
+            g_mat_techo[y][x] = 0;
+        }
+    g_nivel_spawn_x = 0; g_nivel_spawn_y = 0; g_nivel_spawn_dir = 0;
+    g_nivel_salida_x = -1; g_nivel_salida_y = -1;
+    g_nivel_llave_x = -1;  g_nivel_llave_y = -1;
+    g_nivel_puerta_c = -1; g_nivel_puerta_f = -1;
+    g_nivel_nobj = 0;
+    g_nivel_nenem = 0;
+    g_nivel_nombre[0] = 0;
+}
 
 /* ============================================================
    v8.3 — EXPORTAR EL NIVEL A DATOS
@@ -880,49 +903,78 @@ static void escribe_rle(FILE *f, signed char *t, int n)
     while (i < n) {
         int j = i, v = t[i];
         while (j < n && t[j] == v) j++;
-        fprintf(f, "%d%c", j - i, '0' + (v < 0 ? 0 : (v > 9 ? 9 : v)));
+        /* separador ':' OBLIGATORIO: los materiales son digitos y sin el,
+           "50"+":"+"1" se leeria como 501 copias de 1 */
+        fprintf(f, "%d:%d", j - i, v < 0 ? 0 : (v > 9 ? 9 : v));
         i = j;
+    }
+}
+
+/* Guarda el nivel ACTUAL (el que sea: el historico, uno cargado de datos o
+   el que se acaba de editar) en formato dek-nivel/1. Esto es lo que usa el
+   editor para "compilar": el fichero que sale es el que come el motor. */
+static void escribe_cadena_json(FILE *f, const char *txt)
+{
+    for (; *txt; txt++) {
+        if (*txt == '"' || *txt == '\\') fputc('\\', f);
+        fputc(*txt, f);
     }
 }
 
 int dek_nivel_exporta(const char *ruta)
 {
     FILE *f = fopen(ruta, "wb");
-    int x, y, k;
+    int x, y, k, primero;
     if (!f) return 0;
-    fprintf(f, "{\n  \"formato\": \"dek-nivel/1\",\n");
-    fprintf(f, "  \"nombre\": \"nivel-historico\",\n");
+
+    fprintf(f, "{\n  \"formato\": \"dek-nivel/1\",\n  \"nombre\": \"");
+    escribe_cadena_json(f, g_nivel_nombre[0] ? g_nivel_nombre : "sin-titulo");
+    fprintf(f, "\",\n");
     fprintf(f, "  \"ancho\": %d, \"alto\": %d, \"celda\": 1.0, \"escalon\": 0.30,\n", DEK_MAP_W, DEK_MAP_H);
-    fprintf(f, "  \"cielo\": \"azul\",\n");
-    fprintf(f, "\n  \"muros\": \"");
+    fprintf(f, "  \"cielo\": \"%s\",\n", g_nivel_cielo[0] ? g_nivel_cielo : "negro");
+
+    fprintf(f, "  \"muros\": \"");
     for (y = 0; y < DEK_MAP_H; y++)
         for (x = 0; x < DEK_MAP_W; x++)
-            fprintf(f, "%d", (int)g_map[y][x]);
-    fprintf(f, "\",\n\n  \"piso\":  \"");
-    escribe_rle(f, (signed char *)g_floor_z, DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n  \"techo\": \"");
-    escribe_rle(f, (signed char *)g_ceil_z, DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n\n  \"spawn\": [%g, %g, %g],\n", 12.5, 16.5, 0.0);
-    fprintf(f, "  \"meta\": %d,\n", g_meta[0]);
-    fprintf(f, "  \"salida\": [%g, %g],\n", g_salida[0][0], g_salida[0][1]);
-    fprintf(f, "  \"llave\": [%g, %g],\n", g_llave_pos[0][0], g_llave_pos[0][1]);
-    fprintf(f, "  \"puerta\": [%d, %d],\n", g_puerta_col[0], g_puerta_fila[0]);
-    fprintf(f, "\n  \"enemigos\": [");
-    for (y = 0; y < DEK_MAP_H; y++)
-        for (x = 0; x < DEK_MAP_W; x++) {
-            /* el mapa historico solo define el primero: (12,12) */
-            if (x == 12 && y == 12) { fprintf(f, "{\"tipo\":0,\"x\":12.5,\"y\":12.5}"); }
-        }
-    fprintf(f, "],\n");
-    fprintf(f, "\n  \"objetos\": [\n");
-    for (k = 0; k < N_OBJETOS; k++) {
-        int mod = (int)g_objetos[k][0];
-        const dek_modelo_t *mo = dek_modelo(mod);
-        fprintf(f, "    {\"nombre\": \"%s\", \"x\": %g, \"y\": %g, \"alto\": 1.8, \"radio\": 0.3, \"bloquea\": false}%s\n",
-                mo ? mo->nombre : "objeto", g_objetos[k][1], g_objetos[k][2],
-                (k == N_OBJETOS - 1) ? "" : ",");
+            fprintf(f, "%d", g_map[y][x] ? 1 : 0);
+    fprintf(f, "\",\n");
+
+    fprintf(f, "  \"piso\": \"");     escribe_rle(f, &g_floor_z[0][0], DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "\",\n  \"techo\": \"");  escribe_rle(f, &g_ceil_z[0][0],  DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "\",\n  \"mat_piso\": \""); escribe_rle(f, &g_mat_piso[0][0], DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "\",\n  \"mat_pared\": \""); escribe_rle(f, &g_mat_pared[0][0], DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "\",\n  \"mat_techo\": \""); escribe_rle(f, &g_mat_techo[0][0], DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "\",\n");
+
+    fprintf(f, "  \"spawn\": [%g, %g, %g],\n", g_nivel_spawn_x, g_nivel_spawn_y, g_nivel_spawn_dir);
+    fprintf(f, "  \"meta\": %d,\n", g_nivel_meta);
+    if (g_nivel_salida_x > 0.0)
+        fprintf(f, "  \"salida\": [%g, %g],\n", g_nivel_salida_x, g_nivel_salida_y);
+    if (g_nivel_llave_x > 0.0)
+        fprintf(f, "  \"llave\": [%g, %g],\n", g_nivel_llave_x, g_nivel_llave_y);
+    if (g_nivel_puerta_f > 0)
+        fprintf(f, "  \"puerta\": [%d, %d],\n", g_nivel_puerta_c, g_nivel_puerta_f);
+
+    fprintf(f, "  \"enemigos\": [");
+    primero = 1;
+    for (k = 0; k < g_nivel_nenem; k++) {
+        fprintf(f, "%s{\"tipo\":%d,\"x\":%g,\"y\":%g}", primero ? "" : ", ",
+                g_nivel_enem[k].tipo, g_nivel_enem[k].x, g_nivel_enem[k].y);
+        primero = 0;
     }
-    fprintf(f, "  ]\n}\n");
+    fprintf(f, "],\n  \"objetos\": [");
+    primero = 1;
+    for (k = 0; k < g_nivel_nobj; k++) {
+        const dek_obj_t *o = &g_nivel_obj[k];
+        fprintf(f, "%s{\"nombre\":\"", primero ? "\n    " : ",\n    ");
+        escribe_cadena_json(f, o->nombre);
+        fprintf(f, "\",\"textura\":\"");
+        escribe_cadena_json(f, o->textura);
+        fprintf(f, "\",\"x\":%g,\"y\":%g,\"alto\":%g,\"radio\":%g,\"bloquea\":%s}",
+                o->x, o->y, o->alto, o->radio, o->bloquea ? "true" : "false");
+        primero = 0;
+    }
+    fprintf(f, "%s]\n}\n", primero ? "" : "\n  ");
     fclose(f);
     return 1;
 }
@@ -1183,6 +1235,82 @@ void dek_celda_pon(int cx, int cy, int material)
 {
     if (cx < 0 || cy < 0 || cx >= DEK_MAP_W || cy >= DEK_MAP_H) return;
     g_map[cy][cx] = (signed char)material;
+}
+
+/* ---- lo que necesita un EDITOR: tocar el mundo desde fuera ---- */
+int dek_mapa_ancho(void) { return DEK_MAP_W; }
+int dek_mapa_alto(void)  { return DEK_MAP_H; }
+
+void dek_material_pared_pon(int cx, int cy, int m) { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_mat_pared[cy][cx]=(signed char)m; }
+void dek_material_piso_pon(int cx, int cy, int m)  { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_mat_piso[cy][cx]=(signed char)m; }
+void dek_material_techo_pon(int cx, int cy, int m) { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_mat_techo[cy][cx]=(signed char)m; }
+void dek_altura_suelo_pon(int cx, int cy, int z)   { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_floor_z[cy][cx]=(signed char)z; }
+void dek_altura_techo_pon(int cx, int cy, int z)   { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_ceil_z[cy][cx]=(signed char)z; }
+
+void dek_spawn_pon(double x, double y, double dir)
+{
+    g_nivel_spawn_x = x; g_nivel_spawn_y = y; g_nivel_spawn_dir = dir;
+    g_p.x = x; g_p.y = y; g_p.dir = dir;          /* el editor ve donde lo pone */
+}
+void dek_salida_pon(double x, double y)
+{
+    int i;
+    g_nivel_salida_x = x; g_nivel_salida_y = y;
+    for (i = 0; i < g_ndisp; i++) if (g_disp[i].es_salida) {
+        g_disp[i].x = x; g_disp[i].y = y; return;
+    }
+}
+
+/* color de la rampa de un material, para que el editor pinte la paleta */
+int dek_ramp_de_material(int m) { return dek_ramp_material(m); }
+
+/* ---- tablas publicas para que el juego coloree SU interfaz ---- */
+static const int g_ramp_base[8] = { RAMP_GREY, RAMP_BRICK, RAMP_TECH, RAMP_BLUE,
+                                    RAMP_RED, RAMP_AMBER, RAMP_TEAL, RAMP_DARK };
+
+unsigned char dek_color(int rampa, int tono)
+{
+    if (rampa < 0 || rampa > 7) rampa = 0;
+    if (tono < 0) tono = 0;
+    if (tono > 31) tono = 31;
+    return (unsigned char)(g_ramp_base[rampa] + tono);
+}
+
+void dek_limpia(unsigned char color)
+{
+    int y, x;
+    for (y = 0; y < DEK_H; y++)
+        for (x = 0; x < DEK_W; x++) g_fb[y][x] = color;
+}
+
+/* Que celda estas mirando: avanza por el rayo de la vista hasta chocar con
+   una pared solida o recorrer el alcance. Sirve para editar en 3D (pintar
+   lo que ves) y para cualquier juego que quiera saberlo. */
+int dek_celda_mirada(int *cx, int *cy)
+{
+    double dx = fcos(g_p.dir), dy = fsin(g_p.dir);
+    double x = g_p.x, y = g_p.y;
+    double alcance = 8.0, paso = 0.08;
+    while (alcance > 0.0) {
+        int cxi = (int)x, cyi = (int)y;
+        if (cxi < 0 || cyi < 0 || cxi >= DEK_MAP_W || cyi >= DEK_MAP_H) return 0;
+        if (g_map[cyi][cxi] != 0) { *cx = cxi; *cy = cyi; return 1; }
+        x += dx * paso; y += dy * paso;
+        alcance -= paso;
+    }
+    return 0;
+}
+
+int dek_nivel_obj_pon(const char *nombre, double x, double y,
+                      double alto, double radio, int bloquea)
+{
+    dek_obj_t *o;
+    if (g_nivel_nobj >= DEK_MAX_OBJ) return 0;
+    o = &g_nivel_obj[g_nivel_nobj++];
+    snprintf(o->nombre, sizeof o->nombre, "%s", nombre ? nombre : "objeto");
+    snprintf(o->textura, sizeof o->textura, "piedra");
+    o->x = x; o->y = y; o->alto = alto; o->radio = radio; o->bloquea = bloquea ? 1 : 0;
+    return 1;
 }
 
 int  dek_nthings(void) { return g_nthings; }
@@ -1472,6 +1600,11 @@ double dek_objetivo(double *x, double *y)
    interfaz con estas cuatro llamadas y las rejillas de diseno
    (DEK_HUD_W x DEK_H_H), y el motor las escala a la resolucion real.
    ============================================================ */
+/* Capa de la aplicación encima del mundo. El motor no sabe que puede
+   existir un menú; si no hay nadie enganchado, no hace nada. */
+void dek_capa_ui(void) __attribute__((weak));
+void dek_capa_ui(void) { }
+
 void dek_mira(int activa) { g_mira = activa ? 1 : 0; }
 double dek_salud(void)    { return g_p.health; }
 double dek_municion(void) { return g_p.ammo; }
@@ -2898,6 +3031,9 @@ void dek_render(void)
         const dek_reglas_t *r = dek_reglas();
         if (r && r->dibuja_hud) r->dibuja_hud();
     }
+    /* la capa de la aplicacion (menu, editor) va encima de todo y, si
+       ocupa la pantalla, no se pinta el mundo: para eso está dek_limpia */
+    dek_capa_ui();
     draw_hud();
     if (g_state != GS_PLAY) draw_overlay();
 }
