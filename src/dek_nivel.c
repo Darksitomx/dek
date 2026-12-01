@@ -101,6 +101,7 @@ void dek_nivel_limpia(void)
             g_techo[y][x] = 0;
             g_mat_piso[y][x] = 0;
             g_mat_pared[y][x] = 3;
+            g_mat_techo[y][x] = 0;
         }
     g_nivel_nobj = 0;
     g_nivel_nenem = 0;
@@ -115,13 +116,17 @@ void dek_nivel_limpia(void)
     g_nivel_nombre[0] = 0;
 }
 
-/* RLE tipo "3a2b..": repite el caracter de material n veces */
+/* RLE tipo "3a2b..": repite el caracter de material n veces.
+   Acepta tambien "3:a2:b" — el separador ':' es OBLIGATORIO cuando el
+   caracter es un digito (materiales 0..9), porque si no "50" + "1" se lee
+   como 501 copias y el nivel entero se queda en la primera celda. */
 static int lee_rle(const char *s, signed char *dst, int n, int escala)
 {
     int i = 0;
     while (*s && i < n) {
         int rep = 0;
         while (*s >= '0' && *s <= '9') { rep = rep * 10 + (*s - '0'); s++; }
+        if (*s == ':') s++;            /* separador opcional */
         if (!*s) break;
         if (rep < 1) rep = 1;
         while (rep-- && i < n) dst[i++] = (signed char)((*s - '0') * escala);
@@ -131,6 +136,9 @@ static int lee_rle(const char *s, signed char *dst, int n, int escala)
 }
 
 static char jbuf[J_MAX];
+
+/* el mapa actual viene de datos: dek_init no debe pisarlo */
+extern int dek_nivel_marca_cargado(void);
 
 int dek_nivel_carga(const char *ruta)
 {
@@ -144,6 +152,7 @@ int dek_nivel_carga(const char *ruta)
     fclose(f);
     jbuf[n] = 0;
     dek_nivel_limpia();
+    dek_nivel_marca_cargado();
 
     c.p = jbuf; c.fin = jbuf + n;
     {
@@ -184,6 +193,10 @@ int dek_nivel_carga(const char *ruta)
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))
                     lee_rle(v, &g_mat_piso[0][0], DEK_MAP_W * DEK_MAP_H, 1);
+            } else if (!strcmp(clave, "mat_techo")) {
+                char v[J_MAX / 2];
+                if (j_cadena(&c, v, sizeof v))
+                    lee_rle(v, &g_mat_techo[0][0], DEK_MAP_W * DEK_MAP_H, 1);
             } else if (!strcmp(clave, "mat_pared")) {
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v))

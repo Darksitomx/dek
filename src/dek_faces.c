@@ -17,11 +17,12 @@
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #include "dek.h"
 
-#define DEK_MAXV      6000
-#define DEK_MAXF      5000
+#define DEK_MAXV      60000
+#define DEK_MAXF      50000
 #define DEK_MAXCELL   (DEK_MAP_W * DEK_MAP_H)
 /* Banda de guarda en pantalla, en px. Se anaden coordenadas de recorte muy
    lejos del origen; sin acotarlas, un float pierde precision y un triangulo
@@ -178,6 +179,16 @@ static void dek_cara(dek_mesh_t *m, int a, int b, int c, int d,
 }
 
 /* muro: solo las caras que dan a una celda abierta (las interiores no se ven) */
+/* color de una cara de pared: manda el material de la celda solida; si esa
+   celda no declara material, se usa el de la celda abierta (asi los niveles
+   viejos, que solo ponian un material, siguen pintandose bien) */
+static int ramp_pared(int cx, int cy, int nx, int ny)
+{
+    int m = dek_mat_pared(nx, ny);
+    if (m <= 0) m = dek_mat_pared(cx, cy);
+    return dek_ramp_material(m);
+}
+
 static void dek_muro(dek_mesh_t *m, int cx, int cy)
 {
     static const int dx[4] = { 0, 0, -1, 1 };
@@ -212,7 +223,7 @@ static void dek_muro(dek_mesh_t *m, int cx, int cy)
             c = dek_vertice(m, x1, y1, z1); d = dek_vertice(m, x1, y0, z1);
         }
         dek_cara(m, a, b, c, d, puerta ? 2 : 3,
-                puerta ? RAMP_AMBER : RAMP_BRICK,
+                puerta ? RAMP_AMBER : ramp_pared(cx, cy, nx, ny),
                 (float)dx[k], (float)dy[k], 1);
     }
 }
@@ -234,12 +245,13 @@ static void dek_abierta(dek_mesh_t *m, int cx, int cy)
     /* suelo */
     a = dek_vertice(m, x0, y1, fz); b = dek_vertice(m, x1, y1, fz);
     c = dek_vertice(m, x1, y0, fz); d = dek_vertice(m, x0, y0, fz);
-    dek_cara(m, a, b, c, d, 0, (zp < 0) ? RAMP_DARK : RAMP_GREY, 0, 0, 1);
+    dek_cara(m, a, b, c, d, 0,
+             (zp < 0) ? RAMP_DARK : dek_ramp_material(dek_mat_piso(cx, cy)), 0, 0, 1);
 
     /* techo */
     a = dek_vertice(m, x0, y0, cz); b = dek_vertice(m, x1, y0, cz);
     c = dek_vertice(m, x1, y1, cz); d = dek_vertice(m, x0, y1, cz);
-    dek_cara(m, a, b, c, d, 1, RAMP_BLUE, 0, 0, 1);
+    dek_cara(m, a, b, c, d, 1, dek_ramp_material(dek_mat_techo(cx, cy)), 0, 0, 1);
 
     for (k = 0; k < 4; k++) {
         int nx = cx + dx[k], ny = cy + dy[k];
@@ -265,7 +277,9 @@ static void dek_abierta(dek_mesh_t *m, int cx, int cy)
                 a = dek_vertice(m, x1, y0, zz0); b = dek_vertice(m, x1, y1, zz0);
                 c = dek_vertice(m, x1, y1, zz1); d = dek_vertice(m, x1, y0, zz1);
             }
-            dek_cara(m, a, b, c, d, 3, RAMP_BRICK, (float)dx[k], (float)dy[k], 1);
+            dek_cara(m, a, b, c, d, 3,
+                     ramp_pared(cx, cy, nx, ny),
+                     (float)dx[k], (float)dy[k], 1);
         }
 
         /* --- contrahuella de TECHO: el vecino esta mas alto --- */
@@ -285,7 +299,9 @@ static void dek_abierta(dek_mesh_t *m, int cx, int cy)
                 a = dek_vertice(m, x1, y0, zz0); b = dek_vertice(m, x1, y1, zz0);
                 c = dek_vertice(m, x1, y1, zz1); d = dek_vertice(m, x1, y0, zz1);
             }
-            dek_cara(m, a, b, c, d, 1, RAMP_BLUE, (float)dx[k], (float)dy[k], 1);
+            dek_cara(m, a, b, c, d, 1,
+                     dek_ramp_material(dek_mat_techo(cx, cy)),
+                     (float)dx[k], (float)dy[k], 1);
         }
     }
 }
@@ -567,6 +583,11 @@ static const dek_vert_t *g_vtab = g_malla.v;   /* de donde salen los vertices */
 static int dek_cara_mundo(const dek_face_t *f)
 {
     int r;
+    /* Suelo y techo los pinta la pasada de planos de dek.c (perspectiva por
+       fila, textura en el mundo y color por material). Aqui se pintaban
+       encima, mal: dejaban justo la mitad inferior de la pantalla en negro.
+       El rasterizador de caras se queda con paredes y modelos. */
+    if (f->piso) return -1;
     const float px = g_cam[0], py = g_cam[1], pz = g_cam[2];
     const float ux = g_cam[3], uy = g_cam[4], pitch_r = g_cam[5];
     const float rx = -uy, ry = ux;            /* derecha = direccion girada 90 */
@@ -583,7 +604,11 @@ static int dek_cara_mundo(const dek_face_t *f)
             fcx += g_vtab[f->v[q]].x; fcy += g_vtab[f->v[q]].y;
         }
         fcx = fcx / f->nv - px; fcy = fcy / f->nv - py;
-        if (!f->dos_caras && (fcx * f->nx + fcy * f->ny) >= 0) { g_desc[1]++; return 0; }
+        /* suelo y techo (normal horizontal nula) no se descartan nunca:
+           mirarlos de frente o de espaldas depende de la altura, no del
+           rumbo. Con la prueba de siempre salian negros SIEMPRE. */
+        if (f->nx != 0.0f || f->ny != 0.0f)
+            if (!f->dos_caras && (fcx * f->nx + fcy * f->ny) >= 0) { g_desc[1]++; return 0; }
     }
 
     for (q = 0; q < f->nv; q++) {
@@ -596,6 +621,13 @@ static int dek_cara_mundo(const dek_face_t *f)
         pv[q].vv = f->vv[q];
     }
     r = dek_proyecta_y_dibuja(f, pv, luzx, luzy, fov, pitch_r, pz, 1);
+    if (getenv("DEK_TRAZA2") && (f->nx == 0.0f && f->ny == 0.0f)) {
+        static int q;
+        if (q < 4) { q++;
+            printf("[horiz] tex %d ramp %d nv %d r %d  v0=(%.1f,%.1f,%.2f) cam=(%.1f,%.1f,%.2f)\n",
+                   f->tex, f->ramp, f->nv, r,
+                   g_vtab[f->v[0]].x, g_vtab[f->v[0]].y, g_vtab[f->v[0]].z, px, py, pz); }
+    }
     if (r >= 0) g_caras_dibujadas++;
     return r;
 }
@@ -704,7 +736,9 @@ int dek_dibuja(float px, float py, float pz, float yaw, float pitch)
     for (i = 0; i < DEK_W * DEK_H; i++) { g_zbuf[i] = 1e30f; g_zpar[i] = 1e30f; }
 
     g_caras_dibujadas = 0;
-    for (cel = 0; cel < DEK_MAXCELL; cel++) {
+    /* el mundo (paredes, suelo, techo) lo pinta dek.c por columnas y planos;
+       aqui solo entran los modelos. */
+    if (getenv("DEK_MUNDO_CARAS")) for (cel = 0; cel < DEK_MAXCELL; cel++) {
         int k, num = g_cel_num[cel];
         int cx = cel % DEK_MAP_W, cy = cel / DEK_MAP_W;
         if (!num) continue;
@@ -865,7 +899,14 @@ int dek_modelo_dibuja(int modelo, float x, float y, float z,
                 if (adelante < -1.5f) continue;
                 if (lado < 0) lado = -lado;
                 if (lado > (adelante > 0 ? adelante : 0) * 1.8f + 2.5f) continue;
-                en_frente = (dx * nx + dy * ny) < 0;   /* cara hacia la camara */
+                /* Las caras HORIZONTALES (suelo y techo) tienen normal
+                   horizontal nula: con la prueba de producto escalar salian
+                   siempre "de espaldas" y no se dibujaban NUNCA. Por eso el
+                   suelo y el techo eran dos triangulos negros. Las caras
+                   horizontales se aceptan siempre; las verticales, segun su
+                   normal. */
+                if (nx == 0.0f && ny == 0.0f) en_frente = 1;
+                else en_frente = (dx * nx + dy * ny) < 0;
             }
             (void)cz;
         }

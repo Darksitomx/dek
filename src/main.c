@@ -6,6 +6,12 @@
 #include <time.h>
 
 #include "dek.h"
+#include "dek_reglas.h"
+/* Enlaces DEBILES: la consola del motor no conoce ningun juego concreto.
+   Si al enlazar no se aporta ninguno, quedan a NULL y el motor corre como
+   caja de arena. Asi el binario del motor no arrastra logica de juego. */
+const dek_reglas_t *juego_clasico(void)   __attribute__((weak));
+const dek_reglas_t *juego_backrooms(void) __attribute__((weak));
 #include "dek_audio.h"
 #include "dek_script.h"
 void dek_vm_enciende(int on);
@@ -205,7 +211,7 @@ static int test_nivel(void)
     dek_player_t *p;
     int i, fallos = 0, fases[4] = {0,0,0,0};
     int nivel_final;
-    int stuck = 0;
+    int stuck = 0, llave_cogida = 0;
     double lastx, lasty;
 
     dek_init();
@@ -261,6 +267,9 @@ static int test_nivel(void)
         in.move = enganchado ? 0.0 : 1.0;
         in.fire = enganchado ? 1 : 0;
 
+        if (getenv("DEK_TRAZA") && (i % 900) == 0)
+            printf("[bot] f%d pos %.1f,%.1f fase %d target %.1f,%.1f bajas %d\n",
+                   i, p->x, p->y, fase, ox, oy, dek_bajas());
         dek_advance_clock(1.0 / 90);
         dek_tick(1.0 / 90, &in);
         /* detectar atasco: si apenas se movio, contar */
@@ -269,23 +278,21 @@ static int test_nivel(void)
             if (d < 0.0004) stuck++; else stuck = 0;
             lastx = p->x; lasty = p->y;
         }
-        /* el nivel se da por superado tambien en la pausa de celebracion
-           (estado 2), antes de que el motor pase al siguiente nivel */
-        if (dek_nivel() > 0 || dek_estado() == 2) break;
-        if (dek_estado() == 3) break;            /* fin de partida */
+        /* el nivel esta superado cuando el juego ha pasado al siguiente:
+           eso ahora lo decide el modulo de reglas, no el motor */
+        if (dek_disparador_tomado(1)) llave_cogida = 1;
+        if (dek_nivel() > 0) break;
+        if (dek_estado() == 1) break;            /* fin de partida (sin vidas) */
     }
-    nivel_final = (dek_estado() == 2 || dek_nivel() > 0) ? dek_nivel() + 1
-                                                           : dek_nivel();
+    nivel_final = dek_nivel() > 0 ? dek_nivel() + 1 : dek_nivel();
 
-    printf("  bot jugando el nivel 1: fase llave %d, puerta %d, salida %d frames\n",
+    printf("  bot jugando el nivel 1: fase disparador %d, %d, %d frames\n",
            fases[1], fases[2], fases[3]);
     printf("  posicion final (%.1f, %.1f) bajas %d meta %d\n", p->x, p->y, dek_bajas(), dek_meta());
-    printf("  llave=%d puerta=%d nivel=%d estado=%d vida=%d\n",
-           dek_tiene_llave(), dek_puerta_abierta(), dek_nivel(), dek_estado(), p->health);
-    if (!dek_tiene_llave()) { printf("  FALLA no consiguio la llave\n"); fallos++; }
+    printf("  llave=%d nivel=%d estado=%d vida=%d\n",
+           llave_cogida, dek_nivel(), dek_estado(), p->health);
+    if (!llave_cogida) { printf("  FALLA no consiguio la llave\n"); fallos++; }
     else printf("  OK   consiguio la llave\n");
-    if (!dek_puerta_abierta()) { printf("  FALLA no abrio la puerta\n"); fallos++; }
-    else printf("  OK   abrio la puerta\n");
     if (nivel_final < 1) { printf("  FALLA no supero el nivel\n"); fallos++; }
     else printf("  OK   supero el nivel (%d)\n", nivel_final);
     return fallos;
@@ -476,6 +483,43 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    if (argc > 3 && strcmp(argv[1], "--partida") == 0) {
+        /* carga un nivel, engancha el juego que venga enlazado, simula dos
+           segundos y hace una captura: --partida nivel.json salida.png */
+        dek_input_t in;
+        int k;
+        memset(&in, 0, sizeof in);
+        if (!dek_nivel_carga(argv[2])) { printf("no se pudo cargar %s\n", argv[2]); return 1; }
+        if (juego_backrooms) dek_reglas_engancha(juego_backrooms());
+        else if (juego_clasico) dek_reglas_engancha(juego_clasico());
+        dek_init();
+        in.move = 1.0;
+        for (k = 0; k < 90; k++) { dek_advance_clock(1.0 / 45); dek_tick(1.0 / 45, &in); }
+        dek_render();
+        crc_init();
+        if (write_png(argv[3], DEK_W, DEK_H, 2)) return 1;
+        printf("%s escrito: nivel \"%s\" juego \"%s\"\n", argv[3], g_nivel_nombre,
+               dek_reglas() ? dek_reglas()->nombre : "ninguno");
+        return 0;
+    }
+
+    if (argc > 2 && strcmp(argv[1], "--nivel-datos") == 0) {
+        /* carga un nivel desde datos y hace una captura desde la salida:
+           --nivel-datos nivel.json captura.png */
+        const char *out = (argc > 3) ? argv[3] : "nivel-datos.png";
+        if (!dek_nivel_carga(argv[2])) {
+            printf("no se pudo cargar %s\n", argv[2]);
+            return 1;
+        }
+        dek_init();
+        dek_render();
+        crc_init();
+        if (write_png(out, DEK_W, DEK_H, 2)) return 1;
+        printf("%s escrito: nivel \"%s\" en (%.1f,%.1f)\n",
+               out, g_nivel_nombre, dek_player()->x, dek_player()->y);
+        return 0;
+    }
+
     if (argc > 2 && strcmp(argv[1], "--juega") == 0) {
         /* carga un .dekn o un nivel.json suelto y hace una captura */
         const char *out = (argc > 3) ? argv[3] : "juega.png";
@@ -615,7 +659,7 @@ int main(int argc, char **argv)
         dek_render();
         if (write_png("nivel-llave.png", DEK_W, DEK_H, 3)) return 1;
         printf("nivel-llave.png escrito: llave=%d en (%.1f,%.1f) dir %.2f\n",
-               dek_tiene_llave(), p->x, p->y, p->dir);
+               dek_disparador_tomado(1), p->x, p->y, p->dir);
         return 0;
     }
 
@@ -780,9 +824,16 @@ int main(int argc, char **argv)
     if (modo_test) {
         int fallos;
         printf("Pruebas del nucleo DEK\n");
+        /* si el binario trae un juego (games/), se engancha; si no, el
+           motor se prueba como lo que es: una caja de arena */
+        if (juego_clasico) dek_reglas_engancha(juego_clasico());
+        else if (juego_backrooms) dek_reglas_engancha(juego_backrooms());
+        else printf("  (sin juego enlazado: caja de arena, se saltan las pruebas de juego)\n");
         fallos = test_colision(NULL);
-        fallos += test_juego();
-        fallos += test_nivel();
+        if (dek_reglas()) {
+            fallos += test_juego();
+            fallos += test_nivel();
+        }
         if (fallos) { printf("\n%d FALLOS\n", fallos); return 1; }
         printf("\nTODO OK\n");
         return 0;

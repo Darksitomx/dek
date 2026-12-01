@@ -10,8 +10,8 @@
 #ifndef DEK_H
 #define DEK_H     400
 #endif
-#define DEK_MAP_W 24
-#define DEK_MAP_H 24
+#define DEK_MAP_W 48
+#define DEK_MAP_H 48
 #ifndef DEK_TEX_W
 #define DEK_TEX_W 128
 #endif
@@ -155,6 +155,7 @@ extern signed char g_piso[DEK_MAP_H][DEK_MAP_W];       /* altura del suelo, en e
 extern signed char g_techo[DEK_MAP_H][DEK_MAP_W];      /* altura del techo, en escalones */
 extern signed char g_mat_piso[DEK_MAP_H][DEK_MAP_W];   /* id de material del suelo */
 extern signed char g_mat_pared[DEK_MAP_H][DEK_MAP_W];  /* id de material de la pared */
+extern signed char g_mat_techo[DEK_MAP_H][DEK_MAP_W];  /* id de material del techo */
 
 extern dek_obj_t  g_nivel_obj[DEK_MAX_OBJ];
 extern int        g_nivel_nobj;
@@ -185,6 +186,52 @@ int    dek_puntos(void);
 void   dek_pon_vida(int v);
 int    dek_tecla_pulsada(void);
 void   dek_hud_mensaje(const char *txt);
-int    dek_hud_mensaje_vivo(void);   /* .dekn (zip) o nivel.json */
+int    dek_hud_mensaje_vivo(void);
+
+/* --- material de una celda y su rampa de color (lo usa el rasterizador) --- */
+int dek_mat_pared(int cx, int cy);
+int dek_mat_piso(int cx, int cy);
+int dek_mat_techo(int cx, int cy);
+int dek_ramp_material(int material);
+
+/* --- disparadores: lo que el motor sabe de un nivel, sin saber de juego ---
+   Un disparador es un punto con radio. Si es de toma, el motor lo marca
+   tomado y avisa. Si abre celdas, pregunta al juego antes de abrir. Si es
+   la salida, solo avisa. El significado (llave, puerta, meta) es del juego. */
+#define DEK_MAX_DISP     32
+#define DEK_DISP_MAXC    8
+typedef struct {
+    int    id;
+    double x, y, radio;
+    int    tomado;        /* ya cogido por el jugador */
+    int    activo;        /* ya disparado (puerta abierta) */
+    int    dibujo;        /* se pinta como llave en el mundo */
+    int    es_salida;     /* avisa al juego al llegar */
+    int    abre_celdas;   /* puerta: abre celdas si el juego lo permite */
+    int    nceldas;
+    int    celda[DEK_DISP_MAXC][2];
+} dek_disparador_t;
+
+int  dek_pon_disparador(int id, double x, double y, double radio);
+void dek_disparador_dibujo(int id, int dibujo);
+void dek_disparador_puerta(int id, double x, double y, int nc, const int *celdas);
+void dek_disparador_mueve(int id, double x, double y);
+void dek_disparador_quita(int id);
+int  dek_disparador_tomado(int id);
+void dek_celda_pon(int cx, int cy, int material);   /* el juego cierra/abre */
+void ds_evento(const char *nombre, int valor);      /* reglas en DekScript */
+
+/* --- luz del jugador (el juego decide si hay linterna) --- */
+void   dek_linterna(int on, double alcance);
+double dek_luz_en(double x, double y);
+
+/* --- lo que un juego necesita del motor --- */
+double dek_velocidad_jugador(void);     /* 0 = parado, ~1 = andando */
+double dek_pared_cerca(void);           /* distancia a la pared mas cercana */
+double dek_cerca_salida(void);          /* distancia a la salida del nivel */
+void   dek_hud_barra(double frac, const char *etiqueta);
+void   dek_avanza_nivel(void);              /* el juego pide pasar de nivel */
+void   dek_reinicia(int nivel);             /* el juego pide reiniciar */
+void   dek_hud_texto(const char *t);        /* rotulo suelto del juego */
 
 #endif /* DEK_ENGINE_H */
