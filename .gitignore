@@ -1,10 +1,27 @@
+# binarios y artefactos de compilacion
 out/
 android/build/
-android/*.apk
-android/*.idsig
-android/debug.keystore
-*.o
+*.apk
 *.so
-*.dksc
-*.png
-!studio/*.png
+*.o
+*.a
+
+# capturas generadas por las herramientas (las de doc/ SI se guardan)
+/*.png
+/*.ppm
+/*.wav
+/coloca.png
+/comparacion-suavizado.png
+/enemigo-3d.png
+/galeria.png
+/hoja-*.png
+/huecos.png
+/mira-*.png
+/nivel-llave.png
+/objetos-3d*.png
+/seq*.ppm
+/sonidos.wav
+/vista-*.png
+
+# historico de APKs
+android/historico/
