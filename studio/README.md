@@ -27,6 +27,21 @@ Los materiales son un dígito por celda y van comprimidos con RLE separado por `
 `896:1` son 896 celdas de material 1. El separador no es decorativo: sin él, `50:2`
 se leería como `502`.
 
+## En el teléfono
+
+El editor está pensado también para Android en el navegador:
+
+- La página mide su alto con `100dvh`, así que la barra de direcciones no deja
+  el pie fuera de pantalla ni el mapa recortado.
+- **Fila 1** marca y nombre del nivel; **fila 2** acciones con iconos, para que
+  nada se salga del ancho de un móvil de 320 px.
+- El panel de abajo trae las 12 herramientas en rejilla de 6 y la paleta de
+  materiales en una tira que se desliza. Toca la pestaña activa y el panel se
+  pliega: el mapa pasa a ocupar el 82 % de la pantalla.
+- Un dedo pinta, dos dedos hacen **pinza** (zoom) y mueven la vista. Al girar
+  el teléfono, la vista se recoloca sola.
+- En apaisado el panel se va al lado derecho, que es lo que deja sitio al mapa.
+
 ## Atajos
 
 | tecla | hace |
