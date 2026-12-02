@@ -318,3 +318,27 @@ Copia `android/dek-run-8.5.apk` al teléfono y tócalo (o `adb install -r`).
 Desde Termux no se puede: SELinux no deja que `pm install` lea ficheros del
 almacenamiento de la app (`avc: denied`). El APK ya está también en
 `~/dek-run-8.5.apk` y en `~/Download/` del teléfono.
+
+## 12. El Studio en la web (8.6)
+
+El editor de niveles ya no vive solo en el teléfono: `studio/dek-studio.html` es
+el mismo editor, en un solo fichero, sin build y sin servidor. Se pinta el mapa
+con los **colores reales del motor** (la paleta de 8 rampas × 32 tonos sale de
+`dek_palette()`, no de una inventada), se elevan suelos, se colocan objetos y
+enemigos, y al compilar sale el `.json` `dek-nivel/1` que come `dek --juega`.
+
+Antes de publicarlo se cerró el viaje completo de ida y vuelta: Studio → `.json`
+→ `dek_nivel_carga()` → `dek_nivel_exporta()` y comparación celda a celda. Salió
+que el cargador tenía dos agujeros que llevaban ahí desde el principio:
+
+- un array vacío (`"enemigos": []`) **abortaba la lectura** y se perdía el resto
+  del nivel en silencio, objetos incluidos;
+- el exportador escribía siempre 48×48 aunque el nivel fuera de 32×28, así que
+  el nivel volvía convertido en otro distinto.
+
+Los dos están arreglados: `g_nivel_ancho`/`g_nivel_alto` guardan las medidas
+reales, `dek_mapa_ancho()`/`dek_mapa_alto()` las devuelven, la exportación
+recorta fila a fila y lo que queda fuera del nivel declarado es roca.
+
+Desplegado en Vercel como proyecto `dek-studio` (root `studio/`, sin build),
+conectado al repo: cada push a `master` publica.
