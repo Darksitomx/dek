@@ -1,205 +1,796 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>DEK Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DEK Studio — editor de niveles</title>
+<meta name="description" content="Editor de niveles de DEK: pinta paredes, suelos y techos con sus materiales, coloca objetos y compila el .json que lee el motor en el teléfono.">
+<meta name="theme-color" content="#0b0d10">
 <style>
-  :root{
-    --bg:#0d1117; --panel:#161b22; --borde:#30363d; --tinta:#e6edf3;
-    --tenue:#8b949e; --acento:#58a6ff; --ok:#3fb950; --aviso:#d29922;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--tinta);
-    font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
-  #app{display:flex;height:100%;flex-direction:column}
+/* ============================================================
+   DEK Studio. Los colores de MATERIAL no son inventados: son la paleta
+   del motor (8 rampas x 32 tonos), extraída de dek_palette(). Si el motor
+   cambia un tono, se vuelve a pegar aquí y el editor sigue mintiendo menos.
+   ============================================================ */
+:root{
+  --fondo:#0b0d10; --panel:#12161c; --panel2:#181d25; --borde:#232a34;
+  --linea:#2c3540; --texto:#e8edf3; --tenue:#8b98a8; --apagado:#5b6775;
+  --ambar:#f2b134; --ambar-t:#f7c96b; --teal:#35d3a8; --rojo:#f2564b;
+  --radio:10px; --fuente:ui-monospace,"SF Mono",Menlo,Consolas,"Roboto Mono",monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;background:
+    radial-gradient(1200px 600px at 15% -10%, #17202b 0%, transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, #1a2119 0%, transparent 55%),
+    var(--fondo);
+  color:var(--texto);font:13px/1.45 var(--fuente);
+  display:flex;flex-direction:column;height:100vh;overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+kbd{font:11px var(--fuente);background:var(--panel2);border:1px solid var(--borde);
+    border-bottom-width:2px;border-radius:4px;padding:1px 5px;color:var(--tenue)}
 
-  /* barra superior */
-  header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);
-    border-bottom:1px solid var(--borde);flex-wrap:wrap}
-  header h1{font-size:15px;margin:0 8px 0 0;letter-spacing:.5px}
-  header h1 b{color:var(--acento)}
-  .pastilla{padding:4px 10px;border:1px solid var(--borde);border-radius:999px;
-    background:#0d1117;color:var(--tenue);cursor:pointer;font-size:12px}
-  .pastilla.on{background:var(--acento);color:#04121f;border-color:var(--acento);font-weight:600}
-  .sep{flex:1}
+/* ---------- cabecera ---------- */
+header{
+  display:flex;align-items:center;gap:14px;padding:9px 14px;
+  background:linear-gradient(180deg,#141a21,#0f1319);border-bottom:1px solid var(--borde);
+  flex:0 0 auto;flex-wrap:wrap;
+}
+.marca{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.14em}
+.logo{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--ambar),#b8721a);color:#150f02;
+  font-weight:800;font-size:14px;box-shadow:0 0 0 1px #00000055,0 4px 14px #f2b13422;
+}
+.marca small{display:block;font-weight:400;font-size:10px;letter-spacing:.18em;color:var(--apagado)}
+#nombre{
+  background:var(--panel2);border:1px solid var(--borde);border-radius:7px;
+  color:var(--texto);padding:6px 9px;min-width:150px;font:12px var(--fuente);
+}
+#nombre:focus{outline:2px solid var(--ambar-t);outline-offset:1px;border-color:transparent}
+.sep{width:1px;height:26px;background:var(--borde)}
+.grupo{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.boton{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:8px;
+  background:var(--panel2);border:1px solid var(--borde);color:var(--texto);
+  transition:.14s;white-space:nowrap;font-size:12px;
+}
+.boton:hover{background:#1f2530;border-color:var(--linea);transform:translateY(-1px)}
+.boton:active{transform:none;background:#161b22}
+.boton.pr{background:linear-gradient(180deg,#f7c96b,#e0a52b);color:#1a1203;
+  border-color:#f7c96b;font-weight:700;box-shadow:0 3px 14px #f2b13433}
+.boton.pr:hover{background:linear-gradient(180deg,#ffd77f,#eeb02f)}
+.boton.ok{border-color:#2c7a63;color:var(--teal);background:#0f2a24}
+.boton.ok:hover{background:#12362d}
+.boton.mini{padding:5px 8px;font-size:11px}
+.estado{font-size:11px;color:var(--tenue);margin-left:auto;display:flex;gap:12px;align-items:center}
+.punto{width:7px;height:7px;border-radius:50%;background:var(--teal);display:inline-block;
+  box-shadow:0 0 8px var(--teal)}
 
-  /* cuerpo: 3 columnas */
-  main{flex:1;display:flex;min-height:0}
-  #izada{width:150px;border-right:1px solid var(--borde);background:var(--panel);
-    overflow-y:auto;flex:0 0 auto}
-  #centro{flex:1;display:flex;flex-direction:column;min-width:0}
-  #dcha{width:290px;border-left:1px solid var(--borde);background:var(--panel);
-    overflow-y:auto;flex:0 0 auto}
+/* ---------- cuerpo ---------- */
+main{flex:1;display:flex;min-height:0}
+#zona{position:relative;flex:1;min-width:0;overflow:hidden;background:#070a0d}
+#lienzo{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.flotante{
+  position:absolute;background:#0b0f14cc;border:1px solid var(--borde);border-radius:9px;
+  padding:7px 10px;backdrop-filter:blur(8px);font-size:11px;color:var(--tenue);
+  display:flex;gap:10px;align-items:center;pointer-events:none;
+}
+#fl-izq{left:12px;top:12px}
+#fl-der{right:12px;top:12px;pointer-events:auto}
+#fl-celda b{color:var(--ambar-t);font-weight:600}
+.pista{position:absolute;left:12px;bottom:12px;font-size:11px;color:var(--apagado)}
+.pista b{color:var(--tenue)}
 
-  .grupo{padding:8px}
-  .grupo h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;
-    color:var(--tenue);margin:12px 8px 6px;font-weight:600}
-  .herr{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;margin-bottom:4px;
-    background:#0d1117;border:1px solid var(--borde);border-radius:7px;color:var(--tinta);
-    cursor:pointer;font-size:13px;text-align:left}
-  .herr:hover{border-color:#484f58}
-  .herr.on{border-color:var(--acento);background:#0f2942}
-  .herr .ico{width:18px;text-align:center;font-size:14px}
+/* ---------- barra lateral ---------- */
+aside{
+  width:286px;flex:0 0 auto;background:var(--panel);border-left:1px solid var(--borde);
+  display:flex;flex-direction:column;min-height:0;
+}
+.tabs{display:flex;border-bottom:1px solid var(--borde);flex:0 0 auto}
+.tab{flex:1;padding:9px 4px;font-size:11px;letter-spacing:.08em;color:var(--apagado);
+  border-bottom:2px solid transparent;transition:.15s}
+.tab:hover{color:var(--tenue);background:#141a21}
+.tab.on{color:var(--ambar-t);border-bottom-color:var(--ambar)}
+.paneles{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:14px}
+.panel-t{font-size:10px;letter-spacing:.16em;color:var(--apagado);margin:0 0 7px;
+  display:flex;justify-content:space-between;align-items:center}
+.rejilla{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.herr{
+  display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;
+  border-radius:8px;background:var(--panel2);border:1px solid var(--borde);font-size:9.5px;
+  color:var(--tenue);transition:.12s;
+}
+.herr span.ic{display:flex;align-items:center;height:16px;opacity:.9}
+.herr:hover{background:#1d2430;color:var(--texto)}
+.herr.on{background:linear-gradient(180deg,#2b3a33,#1c2b26);border-color:#376b58;
+  color:var(--teal);box-shadow:inset 0 0 0 1px #35d3a822}
+.mats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mat{
+  display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:7px;
+  background:var(--panel2);border:1px solid var(--borde);font-size:10px;color:var(--tenue);
+}
+.mat i{width:16px;height:16px;border-radius:4px;display:block;box-shadow:inset 0 0 0 1px #00000066}
+.mat.on{border-color:var(--ambar);color:var(--ambar-t);background:#241d0d}
+.campo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.campo label{font-size:11px;color:var(--tenue)}
+.campo input[type=number]{width:74px;background:var(--panel2);border:1px solid var(--borde);
+  border-radius:6px;color:var(--texto);padding:4px 7px;font:12px var(--fuente)}
+select{background:var(--panel2);border:1px solid var(--borde);border-radius:6px;
+  color:var(--texto);padding:5px 7px;font:12px var(--fuente);max-width:150px}
+.chk{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--tenue);margin-bottom:6px}
+.chk input{accent-color:var(--ambar)}
+.ayuda{font-size:10.5px;color:var(--apagado);line-height:1.5}
+.ayuda b{color:var(--tenue)}
+.fila-obj{display:flex;justify-content:space-between;gap:6px;padding:6px 7px;border-radius:7px;
+  background:var(--panel2);border:1px solid var(--borde);font-size:11px;margin-bottom:5px}
+.fila-obj em{color:var(--apagado);font-style:normal}
 
-  /* lienzo */
-  #barra{display:flex;align-items:center;gap:10px;padding:6px 10px;
-    border-bottom:1px solid var(--borde);background:#10151c;font-size:12px;color:var(--tenue)}
-  #lienzo{flex:1;position:relative;background:#05080c;overflow:hidden}
-  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* ---------- pie ---------- */
+footer{
+  flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 12px;
+  background:#0e1218;border-top:1px solid var(--borde);font-size:11px;color:var(--apagado);
+  flex-wrap:wrap;
+}
+footer .izq{display:flex;gap:8px;align-items:center}
+footer .der{margin-left:auto;display:flex;gap:10px;align-items:center}
+.aviso{position:fixed;left:50%;bottom:56px;transform:translate(-50%,20px);opacity:0;
+  background:#12161cf2;border:1px solid var(--linea);border-left:3px solid var(--ambar);
+  padding:10px 14px;border-radius:8px;font-size:12px;pointer-events:none;transition:.2s;
+  box-shadow:0 12px 40px #00000088;max-width:80vw}
+.aviso.on{opacity:1;transform:translate(-50%,0)}
 
-  /* panel derecho */
-  .campo{display:flex;align-items:center;justify-content:space-between;gap:8px;
-    padding:5px 8px;font-size:13px}
-  .campo label{color:var(--tenue);font-size:12px}
-  input[type=number],input[type=text],select{background:#0d1117;color:var(--tinta);
-    border:1px solid var(--borde);border-radius:6px;padding:4px 7px;font-size:13px;width:110px}
-  input[type=range]{width:120px;accent-color:var(--acento)}
-  button.accion{width:100%;padding:9px;margin:6px 0;border-radius:8px;border:1px solid var(--borde);
-    background:#0d1117;color:var(--tinta);cursor:pointer;font-size:13px;font-weight:600}
-  button.accion.primario{background:var(--ok);border-color:var(--ok);color:#04210c}
-  button.accion.azul{background:var(--acento);border-color:var(--acento);color:#04121f}
-  button.accion:active{transform:translateY(1px)}
-  .nota{font-size:11px;color:var(--tenue);padding:0 10px 8px;line-height:1.4}
-  .chip{display:inline-block;padding:2px 7px;border-radius:999px;background:#0f2942;
-    color:var(--acento);font-size:11px;margin:2px 2px 0 0}
-  .vacio{color:var(--tenue);font-size:12px;padding:10px;text-align:center}
-  @media(max-width:820px){
-    #izada{width:64px} #izada .herr span.txt{display:none}
-    #dcha{width:210px} main{font-size:13px}
-  }
+@media (max-width:820px){
+  header{padding:7px 10px;gap:8px}
+  header .sep{display:none}
+  #nombre{min-width:0;flex:1 1 120px}
+  .marca small{display:none}
+  main{flex-direction:column}
+  #zona{min-height:46vh}                 /* el mapa manda: que se vea grande */
+  aside{width:100%;max-height:38%;border-left:0;border-top:1px solid var(--borde)}
+  .paneles{flex-direction:row;overflow-x:auto;padding:10px}
+  .paneles>section{min-width:236px}
+  .pista{display:none}                   /* en movil estorba y no hay boton derecho */
+  footer .der{display:none}              /* los atajos de teclado no sirven sin teclado */
+  footer{padding:6px 10px}
+  .flotante{padding:5px 8px}
+}
 </style>
 </head>
 <body>
-<div id="app">
-  <header>
-    <h1><b>DEK</b> Studio</h1>
-    <button class="pastilla on" id="mArq">🏛 Arquitectónico</button>
-    <button class="pastilla" id="mCart">🗺 Cartográfico</button>
-    <span class="sep"></span>
-    <span id="info" style="font-size:12px;color:#8b949e"></span>
-    <button class="pastilla" id="bNuevo">Nuevo</button>
-    <button class="pastilla" id="bAbrir">Abrir</button>
-    <button class="pastilla" id="bGuardar">Guardar</button>
-  </header>
 
-  <main>
-    <aside id="izada">
-      <h2>Herramienta</h2>
-      <div id="herramientas"></div>
-      <h2>Material</h2>
-      <div id="materiales"></div>
-    </aside>
+<header>
+  <div class="marca"><div class="logo">D</div>
+    <div>DEK STUDIO<small>EDITOR DE NIVELES</small></div>
+  </div>
+  <div class="sep"></div>
+  <input id="nombre" value="mi-nivel" aria-label="nombre del nivel" spellcheck="false">
+  <div class="sep"></div>
+  <div class="grupo">
+    <button class="boton mini" id="bNuevo">◻ Nuevo</button>
+    <button class="boton mini" id="bAbrir">⌃ Abrir</button>
+    <button class="boton mini" id="bEjemplo">✦ Ejemplo</button>
+    <button class="boton mini" id="bPNG">⇩ PNG</button>
+  </div>
+  <div class="grupo" style="margin-left:auto">
+    <button class="boton ok" id="bValidar">✓ Validar</button>
+    <button class="boton pr" id="bCompilar">⚙ Compilar .json</button>
+  </div>
+  <div class="estado"><span class="punto"></span><span id="estado">listo</span></div>
+</header>
 
-    <section id="centro">
-      <div id="barra">
-        <span id="coord">—</span>
-        <span id="modo-txt">Modo arquitectónico · alturas 0–7</span>
-        <span class="sep"></span>
-        <label style="font-size:11px"><input type="checkbox" id="chkRejilla" checked> rejilla</label>
-        <label style="font-size:11px"><input type="checkbox" id="chkAltura"> alturas</label>
-      </div>
-      <div id="lienzo"><canvas id="cv"></canvas></div>
-    </section>
+<main>
+  <div id="zona">
+    <canvas id="lienzo"></canvas>
+    <div class="flotante" id="fl-izq">
+      <span id="fl-celda">celda <b>—</b></span>
+      <span id="fl-tam">24×24</span>
+    </div>
+    <div class="flotante" id="fl-der">
+      <button class="boton mini" id="bZoomM">−</button>
+      <span id="fl-zoom">100%</span>
+      <button class="boton mini" id="bZoomP">+</button>
+      <button class="boton mini" id="bCentrar">centrar</button>
+    </div>
+    <div class="pista">arrastra con <b>botón derecho</b> o <b>dos dedos</b> para mover · rueda/pinza para zoom</div>
+  </div>
 
-    <aside id="dcha">
-      <h2>Nivel</h2>
-      <div class="campo"><label>nombre</label><input type="text" id="nNombre" value="sin titulo"></div>
-      <div class="campo"><label>ancho</label><input type="number" id="nAncho" value="24" min="8" max="192"></div>
-      <div class="campo"><label>alto</label><input type="number" id="nAlto" value="24" min="8" max="192"></div>
-      <div class="campo"><label>cielo</label>
-        <select id="nCielo"><option>azul</option><option>noche</option><option>atardecer</option><option>niebla</option></select>
-      </div>
+  <aside>
+    <div class="tabs">
+      <button class="tab on" data-tab="pintar">PINTAR</button>
+      <button class="tab" data-tab="nivel">NIVEL</button>
+      <button class="tab" data-tab="objetos">OBJETOS</button>
+      <button class="tab" data-tab="ayuda">AYUDA</button>
+    </div>
+    <div class="paneles" id="paneles"></div>
+  </aside>
+</main>
 
-      <h2 id="tSel">Selección</h2>
-      <div id="sel"></div>
+<footer>
+  <div class="izq">
+    <span>DEK <b id="fVersion">8.6</b></span>
+    <span>·</span>
+    <span id="fStats">0 muros</span>
+    <span>·</span>
+    <span id="fSel">material: moqueta</span>
+  </div>
+  <div class="der">
+    <span><kbd>1</kbd>–<kbd>9</kbd> material</span>
+    <span><kbd>B</kbd> borrar</span>
+    <span><kbd>G</kbd> rejilla</span>
+    <span><kbd>Ctrl</kbd>+<kbd>S</kbd> JSON</span>
+  </div>
+</footer>
 
-      <h2>Preview</h2>
-      <button class="accion azul" id="bPreview">▶ Ver en 3D</button>
-      <div class="nota" id="notaPrev">La preview usa el mismo motor: misma malla, mismo
-        rasterizador, mismas texturas. Lo que ves aquí es lo que corre en el móvil.</div>
-
-      <h2>Exportar</h2>
-      <button class="accion primario" id="bDekn">Exportar .dekn</button>
-      <button class="accion" id="bJson">nivel.json</button>
-      <button class="accion" id="bManif">manifiesto de ejemplo</button>
-      <div class="nota">El .dekn es un zip con nivel.json + manifiesto.json.
-        Ese archivo es el que abre DEK Run.</div>
-    </aside>
-  </main>
-</div>
+<div class="aviso" id="aviso"></div>
+<input type="file" id="fichero" accept=".json,.dekn,application/json" hidden>
 
 <script>
-/* ==========================================================================
-   DEK STUDIO — editor de niveles con dos modos
-   Un solo nivel = un solo dato:  muros + alturas de suelo/techo + materiales
-   + objetos. El modo arquitectónico y el cartográfico son dos formas de
-   pintar ESE mismo dato (por eso están en la misma app).
-   ========================================================================== */
-
-const W_DEF = 24, H_DEF = 24;
-const MAT = [
-  { id:0, nombre:'losa',   color:'#6b7280' },
-  { id:1, nombre:'ladrillo', color:'#b45309' },
-  { id:2, nombre:'metal',  color:'#64748b' },
-  { id:3, nombre:'piedra', color:'#78716c' },
-  { id:4, nombre:'arena',  color:'#d6b271' },
-  { id:5, nombre:'hierba', color:'#4d7c0f' },
-  { id:6, nombre:'agua',   color:'#1d4ed8' },
-  { id:7, nombre:'madera', color:'#92400e' },
-  { id:8, nombre:'nieve',  color:'#e2e8f0' }
+"use strict";
+/* ============================================================
+   PALETA DEL MOTOR (dek_palette): 8 rampas x 32 tonos.
+   0 gris · 1 ladrillo · 2 tec · 3 azul · 4 rojo · 5 ambar · 6 turquesa · 7 oscuro
+   ============================================================ */
+const PAL = [
+  ["#000000","#080808","#101010","#181818","#202020","#282828","#303030","#383838","#404040","#484848","#505050","#585858","#606060","#686868","#707070","#787878","#808080","#888888","#909090","#989898","#a0a0a0","#a8a8a8","#b0b0b0","#b8b8b8","#c0c0c0","#c8c8c8","#d0d0d0","#d8d8d8","#e0e0e0","#e8e8e8","#f0f0f0","#f8f8f8"],
+  ["#000000","#080402","#100804","#180d07","#201109","#28160c","#301a0e","#381e10","#402313","#482715","#502c18","#58301a","#60341c","#68391f","#703d21","#784224","#804626","#884a28","#904f2b","#98532d","#a05830","#a85c32","#b06034","#b86537","#c06939","#c86e3c","#d0723e","#d87640","#e07b43","#e87f45","#f08448","#f8884a"],
+  ["#000000","#020803","#041006","#071809","#09200c","#0c2810","#0e3013","#103816","#134019","#15481c","#185020","#1a5823","#1c6026","#1f6829","#21702c","#247830","#268033","#288836","#2b9039","#2d983c","#30a040","#32a843","#34b046","#37b849","#39c04c","#3cc850","#3ed053","#40d856","#43e059","#45e85c","#48f060","#4af863"],
+  ["#000000","#020408","#040810","#060d18","#081120","#0a1628","#0c1a30","#0e1e38","#102340","#122748","#142c50","#163058","#183460","#1a3968","#1c3d70","#1e4278","#204680","#224a88","#244f90","#265398","#2858a0","#2a5ca8","#2c60b0","#2e65b8","#3069c0","#326ec8","#3472d0","#3676d8","#387be0","#3a7fe8","#3c84f0","#3e88f8"],
+  ["#000000","#080101","#100202","#180404","#200505","#280707","#300808","#380a0a","#400b0b","#480c0c","#500e0e","#580f0f","#601111","#681212","#701414","#781515","#801717","#881818","#901919","#981b1b","#a01c1c","#a81e1e","#b01f1f","#b82121","#c02222","#c82424","#d02525","#d82626","#e02828","#e82929","#f02b2b","#f82c2c"],
+  ["#000000","#080703","#100e06","#181509","#201c0c","#28230f","#302a12","#383115","#403818","#483f1b","#50461e","#584d21","#605424","#685b27","#70622a","#78692d","#807030","#887733","#907e36","#988539","#a08c3c","#a8933f","#b09a42","#b8a145","#c0a848","#c8b04c","#d0b74f","#d8be52","#e0c555","#e8cc58","#f0d35b","#f8da5e"],
+  ["#000000","#010806","#03100d","#041814","#06201b","#082822","#093028","#0b382f","#0c4036","#0e483d","#105044","#11584a","#136051","#146858","#16705f","#187866","#19806c","#1b8873","#1c907a","#1e9881","#20a088","#21a88e","#23b095","#24b89c","#26c0a3","#28c8aa","#29d0b0","#2bd8b7","#2ce0be","#2ee8c5","#30f0cc","#31f8d2"],
+  ["#000000","#030304","#070708","#0a0a0d","#0e0e11","#121216","#15151a","#19191e","#1c1c23","#202027","#24242c","#272730","#2b2b34","#2e2e39","#32323d","#363642","#393946","#3d3d4a","#40404f","#444453","#484858","#4b4b5c","#4f4f60","#525265","#565669","#5a5a6e","#5d5d72","#616176","#64647b","#68687f","#6c6c84","#6f6f88"]
 ];
 
-let nivel = {
-  formato:'dek-nivel/1', nombre:'sin titulo', ancho:W_DEF, alto:H_DEF,
-  cielo:'azul',
-  muros:new Uint8Array(W_DEF*H_DEF),
-  piso: new Int8Array(W_DEF*H_DEF),
-  techo:new Int8Array(W_DEF*H_DEF),
-  matPiso:new Uint8Array(W_DEF*H_DEF),
-  matPared:new Uint8Array(W_DEF*H_DEF).fill(1),
-  matTecho:new Uint8Array(W_DEF*H_DEF).fill(3),
-  objetos:[], enemigos:[]
-};
+/* material del motor -> rampa de la paleta (misma tabla que dek_ramp_material) */
+const MAT = [
+  {id:0, n:"sin",       r:0},
+  {id:1, n:"amarillo",  r:5},
+  {id:2, n:"moqueta",   r:1},
+  {id:3, n:"placas",    r:0},
+  {id:4, n:"ladrillo",  r:1},
+  {id:5, n:"metal",     r:2},
+  {id:6, n:"panel",     r:2},
+  {id:7, n:"azul",      r:3},
+  {id:8, n:"rojo",      r:4},
+  {id:9, n:"puerta",    r:5}
+];
+const colorMat = (m, tono=20) => PAL[(MAT[m]||MAT[0]).r][tono];
 
-let modo = 'arq';          // 'arq' | 'cart'
-let herr = 'pared';        // herramienta activa
-let matSel = 1;
-let cam = { x:0, y:0, z:14 };   // desplazamiento y zoom del lienzo
-let sel = null;            // objeto seleccionado
-let arrastrando = false, boton = 0;
-let ultimaCelda = null;
+/* ============================================================
+   ESTADO
+   ============================================================ */
+const DEF = { an:24, al:24 };
+let nivel, herr = "pared", matSel = 1, mostrar = { alturas:false, rejilla:true, malla:true };
+let cam = {x:0,y:0,z:1};            // z = píxeles por celda
+let zoomManual = false;            // si el usuario ya hizo zoom, no se le mueve la vista
+let tab = "pintar";
+let pintando = false, borrando = false, ultimaCelda = null, moviendo = null;
+let sel = null;                     // objeto seleccionado
 
-/* ---------------- utilidades de nivel ---------------- */
-const idx = (x,y) => y*nivel.ancho + x;
-const dentro = (x,y) => x>=0 && y>=0 && x<nivel.ancho && y<nivel.alto;
+const cv = document.getElementById("lienzo");
+const ctx = cv.getContext("2d", {alpha:false});
+const zona = document.getElementById("zona");
 
-function redimensiona(an, al){
-  const m = new Uint8Array(an*al), p = new Int8Array(an*al), t = new Int8Array(an*al);
-  const mp = new Uint8Array(an*al), mw = new Uint8Array(an*al).fill(1);
-  const mt = new Uint8Array(an*al).fill(3);
-  for(let y=0;y<Math.min(al,nivel.alto);y++)
-    for(let x=0;x<Math.min(an,nivel.ancho);x++){
-      m[y*an+x]=nivel.muros[idx(x,y)];
-      p[y*an+x]=nivel.piso[idx(x,y)];
-      t[y*an+x]=nivel.techo[idx(x,y)];
-      mp[y*an+x]=nivel.matPiso[idx(x,y)];
-      mw[y*an+x]=nivel.matPared[idx(x,y)];
-      mt[y*an+x]=nivel.matTecho[idx(x,y)];
-    }
-  nivel.ancho=an; nivel.alto=al;
-  nivel.muros=m; nivel.piso=p; nivel.techo=t; nivel.matPiso=mp; nivel.matPared=mw; nivel.matTecho=mt;
+function nuevo(an=DEF.an, al=DEF.al){
+  const n = an*al;
+  nivel = {
+    nombre: document.getElementById("nombre").value || "mi-nivel",
+    an, al, cielo:"negro",
+    muros:new Uint8Array(n), piso:new Int8Array(n), techo:new Int8Array(n),
+    matPiso:new Uint8Array(n).fill(2), matPared:new Uint8Array(n).fill(1),
+    matTecho:new Uint8Array(n).fill(3),
+    objetos:[], enemigos:[], spawn:[3.5,3.5,0], salida:[an-3.5, al-3.5]
+  };
+  // borde de roca: da un mundo donde pintar
+  for(let x=0;x<an;x++){ set(x,0,1); set(x,al-1,1); }
+  for(let y=0;y<al;y++){ set(0,y,1); set(an-1,y,1); }
+  sel = null; encuadra(); pinta();
+}
+const idx=(x,y)=>y*nivel.an+x;
+const dentro=(x,y)=>x>=0&&y>=0&&x<nivel.an&&y<nivel.al;
+function set(x,y,v){ if(dentro(x,y)) nivel.muros[idx(x,y)] = v?1:0; }
+function solido(x,y){
+  if(!dentro(x,y)) return 1;
+  return nivel.muros[idx(x,y)] ? 1 : 0;
 }
 
-/* ---------------- RLE para el JSON ---------------- */
+/* ============================================================
+   CÁMARA
+   ============================================================ */
+function encuadra(){
+  const W = zona.clientWidth, H = zona.clientHeight;
+  cam.z = Math.max(6, Math.min(W/nivel.an, H/nivel.al)*0.92);
+  cam.x = (W - nivel.an*cam.z)/2;
+  cam.y = (H - nivel.al*cam.z)/2;
+  actualizaZoom();
+}
+function fijaZoom(z){ cam.z = z; zoomManual = true; actualizaZoom(); }
+function actualizaZoom(){
+  document.getElementById("fl-zoom").textContent = Math.round(cam.z/12*100)+"%";
+}
+function aCelda(ev){
+  const r = cv.getBoundingClientRect();
+  return { x: Math.floor((ev.clientX - r.left - cam.x)/cam.z),
+           y: Math.floor((ev.clientY - r.top  - cam.y)/cam.z) };
+}
+
+/* ============================================================
+   DIBUJO
+   ============================================================ */
+function ajustaTam(){
+  const dpr = Math.min(2, devicePixelRatio||1);
+  const W = zona.clientWidth, H = zona.clientHeight;
+  cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  pinta();
+}
+
+function colorSuelo(x,y){
+  const i = idx(x,y);
+  const m = nivel.matPiso[i]||0;
+  const z = nivel.piso[i];
+  if(z < 0) return "#0a1a26";                 // foso
+  let base = colorMat(m, 14);
+  if(z > 0) base = mezcla(base, "#c9a227", Math.min(0.45, z*0.16)); // altura = más claro
+  return base;
+}
+function mezcla(a,b,t){
+  const p=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const A=p(a),B=p(b);
+  return "#"+A.map((v,k)=>Math.round(v*(1-t)+B[k]*t).toString(16).padStart(2,"0")).join("");
+}
+
+function pinta(){
+  const W = zona.clientWidth, H = zona.clientHeight;
+  ctx.fillStyle = "#070a0d"; ctx.fillRect(0,0,W,H);
+
+  const z = cam.z;
+  // sombra del mapa
+  ctx.save();
+  ctx.shadowColor = "#00000099"; ctx.shadowBlur = 28;
+  ctx.fillStyle = "#0d1218";
+  ctx.fillRect(cam.x, cam.y, nivel.an*z, nivel.al*z);
+  ctx.restore();
+
+  for(let y=0;y<nivel.al;y++){
+    for(let x=0;x<nivel.an;x++){
+      const i = idx(x,y);
+      const X = cam.x + x*z, Y = cam.y + y*z;
+      if(nivel.muros[i]){
+        /* pared: su material, con el borde superior iluminado (da volumen) */
+        ctx.fillStyle = colorMat(nivel.matPared[i], mostrar.alturas ? 24 : 17);
+        ctx.fillRect(X, Y, z+0.6, z+0.6);
+        if(z > 9){
+          ctx.fillStyle = colorMat(nivel.matPared[i], 27);
+          ctx.fillRect(X, Y, z+0.6, Math.max(1,z*0.16));
+          ctx.strokeStyle = "#00000055"; ctx.lineWidth = 1;
+          ctx.strokeRect(X+0.5, Y+0.5, z, z);
+        }
+      }else{
+        ctx.fillStyle = mostrar.alturas ? colorAltura(nivel.piso[i]) : colorSuelo(x,y);
+        ctx.fillRect(X, Y, z+0.6, z+0.6);
+        if(z > 13 && mostrar.rejilla){
+          ctx.strokeStyle = "#00000022"; ctx.lineWidth = 1;
+          ctx.strokeRect(X+0.5, Y+0.5, z, z);
+        }
+      }
+    }
+  }
+  if(mostrar.rejilla && z > 6){
+    ctx.strokeStyle = "#ffffff0d"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let x=0;x<=nivel.an;x++){ ctx.moveTo(cam.x+x*z, cam.y); ctx.lineTo(cam.x+x*z, cam.y+nivel.al*z); }
+    for(let y=0;y<=nivel.al;y++){ ctx.moveTo(cam.x, cam.y+y*z); ctx.lineTo(cam.x+nivel.an*z, cam.y+y*z); }
+    ctx.stroke();
+  }
+
+  /* salida y spawn, bien visibles */
+  marca(nivel.salida, "#35d3a8", "SALIDA");
+  marca(nivel.spawn,  "#f2b134", "SPAWN");
+
+  /* objetos */
+  for(const o of nivel.objetos){
+    const X = cam.x + o.x*z, Y = cam.y + o.y*z, r = Math.max(3, (o.radio||0.3)*z);
+    ctx.beginPath(); ctx.arc(X,Y,r,0,6.284);
+    ctx.fillStyle = o===sel ? "#35d3a8" : "#f2b134"; ctx.globalAlpha=.9; ctx.fill();
+    ctx.globalAlpha=1;
+    if(o===sel){ ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke(); }
+    if(z>14){ ctx.fillStyle="#e8edf3cc"; ctx.font="10px "+getComputedStyle(document.body).fontFamily;
+      ctx.fillText(o.nombre||"obj", X+7, Y-6); }
+  }
+  for(const e of nivel.enemigos){
+    const X = cam.x + e.x*z, Y = cam.y + e.y*z;
+    ctx.beginPath(); ctx.arc(X,Y,Math.max(2.5, z*0.3),0,6.284);
+    ctx.fillStyle="#f2564b"; ctx.fill();
+  }
+
+  // selección de celda
+  if(ultimaCelda && dentro(ultimaCelda.x, ultimaCelda.y) && z>4){
+    ctx.strokeStyle="#f7c96b"; ctx.lineWidth=2;
+    ctx.strokeRect(cam.x+ultimaCelda.x*z+1, cam.y+ultimaCelda.y*z+1, z-2, z-2);
+  }
+  stats();
+  if(tab==="objetos") pintaObjetos();
+}
+
+function colorAltura(p){
+  const t = Math.max(-3, Math.min(7, p));
+  if(t === 0) return "#151b22";
+  if(t > 0){ const k = 0.18 + t*0.11; return `rgb(${Math.round(120*k*1.2)},${Math.round(150*k*1.3)},${Math.round(90*k)})`; }
+  return `rgb(${20},${Math.round(40-t*8)},${Math.round(70-t*12)})`;
+}
+
+function marca(p, col, txt){
+  if(!p) return;
+  const z = cam.z, X = cam.x + p[0]*z, Y = cam.y + p[1]*z;
+  ctx.beginPath(); ctx.arc(X,Y,Math.max(5,z*0.42),0,6.284);
+  ctx.fillStyle = col+"33"; ctx.fill();
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+  if(z>11){ ctx.fillStyle=col; ctx.font="bold 10px "+getComputedStyle(document.body).fontFamily;
+    ctx.fillText(txt, X+Math.max(9,z*0.5), Y+3); }
+}
+
+function stats(){
+  let m=0, libres=0;
+  for(let i=0;i<nivel.muros.length;i++) nivel.muros[i] ? m++ : libres++;
+  document.getElementById("fStats").textContent =
+    `${m} muros · ${libres} libres · ${nivel.objetos.length} objetos`;
+  document.getElementById("fl-tam").textContent = `${nivel.an}×${nivel.al}`;
+  document.getElementById("fSel").textContent =
+    "material: " + (MAT[matSel]||MAT[0]).n;
+}
+
+/* ============================================================
+   PINTAR CELDAS
+   ============================================================ */
+function aplica(x,y){
+  if(!dentro(x,y)) return;
+  const i = idx(x,y);
+  switch(herr){
+    case "pared":  nivel.muros[i]=1; nivel.matPared[i]=matSel; break;
+    case "borrar": nivel.muros[i]=0; break;
+    case "suelo":  nivel.muros[i]=0; nivel.matPiso[i]=matSel; break;
+    case "techo":  nivel.matTecho[i]=matSel; break;
+    case "subir":  nivel.piso[i]=Math.min(7, nivel.piso[i]+1); break;
+    case "bajar":  nivel.piso[i]=Math.max(-3, nivel.piso[i]-1); break;
+    case "alisar": nivel.piso[i]=0; nivel.techo[i]=0; break;
+    case "spawn":  nivel.spawn=[x+0.5,y+0.5,0]; avisa("spawn en "+(x+0.5)+", "+(y+0.5)); break;
+    case "salida": nivel.salida=[x+0.5,y+0.5]; avisa("salida en "+(x+0.5)+", "+(y+0.5)); break;
+    case "objeto":
+      nivel.objetos.push({nombre:"objeto"+(nivel.objetos.length+1), x:x+0.5, y:y+0.5,
+                          alto:1.8, radio:0.3, bloquea:false, textura:"piedra"});
+      avisa("objeto puesto"); break;
+    case "enemigo":
+      nivel.enemigos.push({tipo:0, x:x+0.5, y:y+0.5}); avisa("enemigo puesto"); break;
+    case "selec":{
+      let mejor=null, dmin=1e9;
+      for(const o of nivel.objetos){
+        const d=Math.hypot(o.x-(x+0.5), o.y-(y+0.5));
+        if(d<dmin){dmin=d;mejor=o;}
+      }
+      sel = dmin<1.2 ? mejor : null;
+      break;
+    }
+  }
+  pinta();
+}
+
+/* ============================================================
+   INTERACCIÓN CON EL LIENZO
+   ============================================================ */
+cv.addEventListener("contextmenu", e=>e.preventDefault());
+
+cv.addEventListener("pointerdown", ev=>{
+  cv.setPointerCapture(ev.pointerId);
+  const c = aCelda(ev);
+  ultimaCelda = c;
+  if(ev.button === 2 || ev.button === 1 || ev.shiftKey){
+    moviendo = { sx:ev.clientX, sy:ev.clientY, cx:cam.x, cy:cam.y };
+    return;
+  }
+  pintando = true;
+  aplica(c.x, c.y);
+});
+
+cv.addEventListener("pointermove", ev=>{
+  if(moviendo){
+    cam.x = moviendo.cx + (ev.clientX - moviendo.sx);
+    cam.y = moviendo.cy + (ev.clientY - moviendo.sy);
+    pinta(); return;
+  }
+  const c = aCelda(ev);
+  document.getElementById("fl-celda").innerHTML = `celda <b>${dentro(c.x,c.y)?c.x+","+c.y:"—"}</b>`;
+  ultimaCelda = c;
+  if(pintando) aplica(c.x, c.y);
+  else pinta();
+});
+
+addEventListener("pointerup", ()=>{ pintando=false; moviendo=null; });
+
+cv.addEventListener("wheel", ev=>{
+  ev.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const mx = ev.clientX-r.left, my = ev.clientY-r.top;
+  const antes = { x:(mx-cam.x)/cam.z, y:(my-cam.y)/cam.z };
+  cam.z = Math.max(4, Math.min(60, cam.z * (ev.deltaY<0?1.12:0.89)));
+  cam.x = mx - antes.x*cam.z; cam.y = my - antes.y*cam.z;
+  zoomManual = true; actualizaZoom(); pinta();
+}, {passive:false});
+
+/* dos dedos: mover y hacer zoom */
+let dedos = new Map();
+cv.addEventListener("touchstart", e=>{
+  for(const t of e.changedTouches) dedos.set(t.identifier,{x:t.clientX,y:t.clientY});
+}, {passive:true});
+cv.addEventListener("touchmove", e=>{
+  if(dedos.size < 2) return;
+  e.preventDefault();
+  const pts = [...dedos.values()];
+  const [a,b] = pts;
+  const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy);
+  const prev = dedos._d || d;
+  dedos._d = d;
+  if(prev && d>0){
+    const r = cv.getBoundingClientRect();
+    const cx=(a.x+b.x)/2-r.left, cy=(a.y+b.y)/2-r.top;
+    const antes={x:(cx-cam.x)/cam.z, y:(cy-cam.y)/cam.z};
+    cam.z = Math.max(4, Math.min(60, cam.z*(d/prev)));
+    cam.x = cx-antes.x*cam.z; cam.y = cy-antes.y*cam.z;
+    zoomManual = true; actualizaZoom(); pinta();
+  }
+}, {passive:false});
+addEventListener("touchend", e=>{
+  for(const t of e.changedTouches) dedos.delete(t.identifier);
+  if(dedos.size<2) dedos._d = 0;
+});
+
+/* ============================================================
+   PANELES LATERALES
+   ============================================================ */
+/* Iconos en SVG en linea: los emoji no existen en todas las fuentes y
+   salian como cuadros vacios en algunos navegadores. */
+const ICONO = {
+  pared :'<path d="M2 3h12v10H2z"/><path d="M2 7h12M6 3v4M10 7v6M2 11h12"/>',
+  borrar:'<path d="M3 5h10M8 5V3M5 5l1 8h4l1-8"/>',
+  suelo :'<path d="M2 11l6-4 6 4-6 3z"/><path d="M2 11V8l6-3 6 3v3"/>',
+  techo :'<path d="M2 5l6-3 6 3-6 3z"/><path d="M2 5v3l6 3 6-3V5"/>',
+  subir :'<path d="M8 13V4M4 8l4-4 4 4"/>',
+  bajar :'<path d="M8 3v9M4 8l4 4 4-4"/>',
+  alisar:'<path d="M2 11h12M4 8h8M6 5h4"/>',
+  objeto:'<circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/>',
+  enemigo:'<circle cx="8" cy="6" r="3"/><path d="M5 6h2M9 6h2M5 13l3-2 3 2"/>',
+  spawn :'<path d="M5 2v12"/><path d="M5 3h8l-2 3 2 3H5"/>',
+  salida:'<path d="M5 2v12"/><path d="M5 3h8l-2 3 2 3H5"/>',
+  selec :'<path d="M3 2l10 6-4 1 2 4-2 1-2-4-2 3z"/>'
+};
+const ico = n => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none"
+  stroke="currentColor" stroke-width="1.4" stroke-linecap="round"
+  stroke-linejoin="round">${ICONO[n]||''}</svg>`;
+
+const HERRAMIENTAS = [
+  {id:"pared",  n:"Pared"},
+  {id:"borrar", n:"Borrar"},
+  {id:"suelo",  n:"Suelo"},
+  {id:"techo",  n:"Techo"},
+  {id:"subir",  n:"Elevar"},
+  {id:"bajar",  n:"Hundir"},
+  {id:"alisar", n:"Alisar"},
+  {id:"objeto", n:"Objeto"},
+  {id:"enemigo",n:"Enemigo"},
+  {id:"spawn",  n:"Spawn"},
+  {id:"salida", n:"Salida"},
+  {id:"selec",  n:"Selecc."}
+];
+
+function panelHTML(){
+  const par = mostrar.alturas;
+  if(tab==="pintar") return `
+    <section>
+      <h3 class="panel-t">HERRAMIENTA</h3>
+      <div class="rejilla" id="herr"></div>
+    </section>
+    <section>
+      <h3 class="panel-t">MATERIAL <span style="color:var(--ambar-t)">${(MAT[matSel]||MAT[0]).n}</span></h3>
+      <div class="mats" id="mats"></div>
+    </section>
+    <section>
+      <h3 class="panel-t">VISTA</h3>
+      <label class="chk"><input type="checkbox" id="cAlturas" ${par?"checked":""}> ver alturas de suelo</label>
+      <label class="chk"><input type="checkbox" id="cRejilla" ${mostrar.rejilla?"checked":""}> rejilla de celdas</label>
+      <div class="ayuda">El color de cada material es el <b>mismo</b> que pinta el motor: lo que ves aquí es lo que verás en el teléfono.</div>
+    </section>`;
+  if(tab==="nivel") return `
+    <section>
+      <h3 class="panel-t">TAMAÑO DEL MAPA</h3>
+      <div class="campo"><label>ancho</label><input type="number" id="nAn" value="${nivel.an}" min="8" max="48"></div>
+      <div class="campo"><label>alto</label><input type="number" id="nAl" value="${nivel.al}" min="8" max="48"></div>
+      <button class="boton mini" id="bRedim">Aplicar tamaño</button>
+    </section>
+    <section>
+      <h3 class="panel-t">POSICIONES</h3>
+      <div class="campo"><label>spawn x / y</label>
+        <span><input type="number" id="sX" value="${nivel.spawn[0]}" step="0.5" style="width:64px">
+        <input type="number" id="sY" value="${nivel.spawn[1]}" step="0.5" style="width:64px"></span></div>
+      <div class="campo"><label>salida x / y</label>
+        <span><input type="number" id="lX" value="${nivel.salida[0]}" step="0.5" style="width:64px">
+        <input type="number" id="lY" value="${nivel.salida[1]}" step="0.5" style="width:64px"></span></div>
+      <div class="campo"><label>cielo</label>
+        <select id="nCielo">${["negro","azul","gris","ocaso"].map(c=>`<option ${nivel.cielo===c?"selected":""}>${c}</option>`).join("")}</select></div>
+    </section>
+    <section>
+      <h3 class="panel-t">RELLENAR</h3>
+      <div class="ayuda">Atajos para empezar rápido: un cuarto cerrado, un pasillo, o limpiar todo.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">
+        <button class="boton mini" id="bCuarto">cuarto</button>
+        <button class="boton mini" id="bPasillo">pasillo</button>
+        <button class="boton mini" id="bLimpiar">limpiar suelo</button>
+      </div>
+    </section>`;
+  if(tab==="objetos") return `
+    <section>
+      <h3 class="panel-t">OBJETOS <span>${nivel.objetos.length}</span></h3>
+      <div id="listaObj"></div>
+    </section>
+    <section>
+      <h3 class="panel-t">PROPIEDADES</h3>
+      <div id="propsObj" class="ayuda">Toca un objeto con <b>Selecc.</b> para editarlo.</div>
+    </section>
+    <section>
+      <h3 class="panel-t">ENEMIGOS <span>${nivel.enemigos.length}</span></h3>
+      <div class="ayuda">Los enemigos los coloca el juego; aquí marcas dónde aparecen.</div>
+      <button class="boton mini" id="bBorrarEnem" style="margin-top:7px">quitar todos</button>
+    </section>`;
+  return `
+    <section>
+      <h3 class="panel-t">CÓMO SE COMPILA</h3>
+      <div class="ayuda">
+        <p><b>Compilar .json</b> genera el fichero <code>dek-nivel/1</code> que come el motor. Ese fichero es el que cargas en el teléfono o le pasas a <code>dek --nivel-datos</code>.</p>
+        <p>El formato guarda el mapa con RLE y una <b>separador obligatorio</b> (<code>50:2</code> = 50 celdas de material 2), porque los materiales son dígitos y sin el separador <code>50</code>+<code>2</code> se leería como 502.</p>
+      </div>
+    </section>
+    <section>
+      <h3 class="panel-t">ATAJOS</h3>
+      <div class="ayuda">
+        <p><b>1…9</b> elige material · <b>B</b> borrar · <b>G</b> rejilla · <b>A</b> alturas<br>
+        <b>rueda / pinza</b> zoom · <b>botón derecho o dos dedos</b> mover<br>
+        <b>Ctrl+S</b> compila el JSON</p>
+      </div>
+    </section>
+    <section>
+      <h3 class="panel-t">EL MOTOR</h3>
+      <div class="ayuda">
+        <p>DEK es un motor 3D por raycasting en C, sin dependencias, que corre en Android/Termux. El motor no trae juego: el juego se engancha por reglas. Este editor tampoco está dentro del motor: habla su mismo formato y usa su misma paleta.</p>
+        <p><b>8 rampas × 32 tonos</b> = 256 colores, los mismos del motor.</p>
+      </div>
+    </section>`;
+}
+
+function pintaPaneles(){
+  document.getElementById("paneles").innerHTML = panelHTML();
+  if(tab==="pintar"){
+    const c = document.getElementById("herr");
+    c.innerHTML = HERRAMIENTAS.map(h=>
+      `<button class="herr ${herr===h.id?"on":""}" data-h="${h.id}">
+         <span class="ic">${ico(h.id)}</span>${h.n}</button>`).join("");
+    c.querySelectorAll(".herr").forEach(b=> b.onclick = ()=>{ herr=b.dataset.h; pintaPaneles(); });
+
+    const m = document.getElementById("mats");
+    m.innerHTML = MAT.slice(1).map(x=>
+      `<button class="mat ${matSel===x.id?"on":""}" data-m="${x.id}">
+        <i style="background:${colorMat(x.id,20)}"></i>${x.n}</button>`).join("");
+    m.querySelectorAll(".mat").forEach(b=> b.onclick = ()=>{ matSel=+b.dataset.m; pintaPaneles(); });
+
+    document.getElementById("cAlturas").onchange = e=>{ mostrar.alturas=e.target.checked; pinta(); };
+    document.getElementById("cRejilla").onchange = e=>{ mostrar.rejilla=e.target.checked; pinta(); };
+  }
+  if(tab==="nivel"){
+    document.getElementById("bRedim").onclick = ()=>{
+      const an = clampi(+document.getElementById("nAn").value, 8, 48);
+      const al = clampi(+document.getElementById("nAl").value, 8, 48);
+      redimensiona(an, al); pintaPaneles(); encuadra(); pinta();
+      avisa(`mapa ${an}×${al}`);
+    };
+    const enl = (id, fn) => { const e=document.getElementById(id); if(e) e.oninput = fn; };
+    enl("sX", e=>{ nivel.spawn[0]=+e.target.value; pinta(); });
+    enl("sY", e=>{ nivel.spawn[1]=+e.target.value; pinta(); });
+    enl("lX", e=>{ nivel.salida[0]=+e.target.value; pinta(); });
+    enl("lY", e=>{ nivel.salida[1]=+e.target.value; pinta(); });
+    document.getElementById("nCielo").onchange = e=> nivel.cielo = e.target.value;
+    document.getElementById("bCuarto").onclick = ()=>{ rellena("cuarto"); pinta(); };
+    document.getElementById("bPasillo").onclick = ()=>{ rellena("pasillo"); pinta(); };
+    document.getElementById("bLimpiar").onclick = ()=>{ nivel.muros.fill(0);
+      for(let x=0;x<nivel.an;x++){ set(x,0,1); set(x,nivel.al-1,1); }
+      for(let y=0;y<nivel.al;y++){ set(0,y,1); set(nivel.an-1,y,1); }
+      pinta(); };
+  }
+  if(tab==="objetos"){
+    pintaObjetos();
+    const b = document.getElementById("bBorrarEnem");
+    if(b) b.onclick = ()=>{ nivel.enemigos=[]; pintaPaneles(); pinta(); };
+  }
+}
+
+function pintaObjetos(){
+  const l = document.getElementById("listaObj");
+  if(!l) return;
+  l.innerHTML = nivel.objetos.length
+    ? nivel.objetos.map((o,i)=>`<div class="fila-obj" data-i="${i}">
+        <span>${o.nombre}</span><em>${o.x.toFixed(1)}, ${o.y.toFixed(1)}</em></div>`).join("")
+    : `<div class="ayuda">Ninguno todavía. Usa la herramienta <b>Objeto</b> en el mapa.</div>`;
+  l.querySelectorAll(".fila-obj").forEach(f=> f.onclick = ()=>{
+    sel = nivel.objetos[+f.dataset.i]; pintaObjetos(); pinta();
+  });
+  const p = document.getElementById("propsObj");
+  if(!p) return;
+  if(!sel){ p.className="ayuda"; p.textContent="Toca un objeto de la lista para editarlo."; return; }
+  p.className = "";
+  p.innerHTML = `
+    <div class="campo"><label>nombre</label>
+      <input id="oNom" value="${sel.nombre}" style="width:120px;background:var(--panel2);border:1px solid var(--borde);border-radius:6px;color:var(--texto);padding:4px 7px;font:12px var(--fuente)"></div>
+    <div class="campo"><label>alto</label><input type="number" id="oAlto" value="${sel.alto}" step="0.1" style="width:74px;background:var(--panel2);border:1px solid var(--borde);border-radius:6px;color:var(--texto);padding:4px 7px"></div>
+    <div class="campo"><label>radio</label><input type="number" id="oRadio" value="${sel.radio}" step="0.1" style="width:74px;background:var(--panel2);border:1px solid var(--borde);border-radius:6px;color:var(--texto);padding:4px 7px"></div>
+    <label class="chk"><input type="checkbox" id="oBloq" ${sel.bloquea?"checked":""}> bloquea el paso</label>
+    <button class="boton mini" id="oBorrar">borrar objeto</button>`;
+  const act = ()=>{ sel.nombre=document.getElementById("oNom").value;
+    sel.alto=+document.getElementById("oAlto").value;
+    sel.radio=+document.getElementById("oRadio").value;
+    sel.bloquea=document.getElementById("oBloq").checked; pinta(); };
+  ["oNom","oAlto","oRadio","oBloq"].forEach(id=>{
+    const e=document.getElementById(id); if(e){ e.oninput=act; e.onchange=act; }
+  });
+  document.getElementById("oBorrar").onclick = ()=>{
+    nivel.objetos = nivel.objetos.filter(o=>o!==sel); sel=null; pintaPaneles(); pinta();
+  };
+}
+
+/* ============================================================
+   MAPA: tamaño y relleno
+   ============================================================ */
+function clampi(v,a,b){ return Math.max(a, Math.min(b, Math.round(v||a))); }
+
+function redimensiona(an, al){
+  const n = an*al;
+  const m = new Uint8Array(n), p = new Int8Array(n), t = new Int8Array(n);
+  const mp = new Uint8Array(n).fill(2), mw = new Uint8Array(n).fill(1), mt = new Uint8Array(n).fill(3);
+  for(let y=0;y<Math.min(al,nivel.al);y++)
+    for(let x=0;x<Math.min(an,nivel.an);x++){
+      const d = y*an+x, o = idx(x,y);
+      m[d]=nivel.muros[o]; p[d]=nivel.piso[o]; t[d]=nivel.techo[o];
+      mp[d]=nivel.matPiso[o]; mw[d]=nivel.matPared[o]; mt[d]=nivel.matTecho[o];
+    }
+  nivel.an=an; nivel.al=al;
+  nivel.muros=m; nivel.piso=p; nivel.techo=t;
+  nivel.matPiso=mp; nivel.matPared=mw; nivel.matTecho=mt;
+  nivel.spawn  = [Math.min(nivel.spawn[0], an-1.5), Math.min(nivel.spawn[1], al-1.5), 0];
+  nivel.salida = [Math.min(nivel.salida[0], an-1.5), Math.min(nivel.salida[1], al-1.5)];
+}
+
+function rellena(que){
+  if(que==="cuarto"){
+    const x0=4, y0=4, x1=Math.min(nivel.an-5, 18), y1=Math.min(nivel.al-5, 16);
+    for(let x=x0;x<=x1;x++){ set(x,y0,1); set(x,y1,1); }
+    for(let y=y0;y<=y1;y++){ set(x0,y,1); set(x1,y,1); }
+    set(Math.floor((x0+x1)/2), y1, 0);       // puerta
+    for(let y=y0+1;y<y1;y++) for(let x=x0+1;x<x1;x++)
+      nivel.matPiso[idx(x,y)] = 2, nivel.matTecho[idx(x,y)] = 3;
+  }else if(que==="pasillo"){
+    const y = Math.floor(nivel.al/2);
+    for(let x=2;x<nivel.an-2;x++){ set(x,y-1,1); set(x,y+1,1); }
+  }
+}
+
+/* ============================================================
+   RLE (con separador ':' — el mismo fallo que tuvo el motor)
+   ============================================================ */
 function rle(arr){
-  let s='', i=0;
+  let s="", i=0;
   while(i<arr.length){
     let j=i, v=arr[i];
     while(j<arr.length && arr[j]===v) j++;
-    /* separador ':' obligatorio: los materiales son digitos, sin el
-       "50"+"1" se leeria como 501 copias de 1 */
-    s += (j-i) + ':' + String(Math.max(0,Math.min(9,v)));
+    s += (j-i)+":"+String(Math.max(0,Math.min(9,v)));
     i=j;
   }
   return s;
@@ -207,526 +798,230 @@ function rle(arr){
 function unrle(s, n){
   const a = new Int8Array(n); let i=0, k=0;
   while(i<s.length && k<n){
-    let num='';
-    while(i<s.length && s[i]>='0' && s[i]<='9') num += s[i++];
-    if(s[i]===':') i++;                 /* separador del formato nuevo */
+    let num="";
+    while(i<s.length && s[i]>="0" && s[i]<="9") num += s[i++];
+    if(s[i]===":") i++;
     if(i>=s.length) break;
-    const rep = Math.max(1, parseInt(num||'1',10));
+    const rep = Math.max(1, parseInt(num||"1",10));
     const v = parseInt(s[i++],10);
     for(let r=0;r<rep && k<n;r++) a[k++]=v;
   }
   return a;
 }
 
-/* ---------------- render del lienzo (2D) ---------------- */
-const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
-let esc = 18;   // px por celda
-
-function ajusta(){
-  const r = cv.parentElement.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio||1);
-  cv.width = Math.round(r.width*dpr); cv.height = Math.round(r.height*dpr);
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  const e1 = r.width/nivel.ancho, e2 = r.height/nivel.alto;
-  esc = Math.max(4, Math.min(e1,e2)*0.92);
-  cam.x = (r.width - nivel.ancho*esc)/2;
-  cam.y = (r.height - nivel.alto*esc)/2;
-  pinta();
-}
-
-function colorAltura(v){
-  const t = Math.max(-3, Math.min(7, v));
-  const u = (t+3)/10;
-  const r = Math.round(30+u*180), g = Math.round(60+u*120), b = Math.round(90+u*90);
-  return `rgb(${r},${g},${b})`;
-}
-
-function pinta(){
-  const r = cv.parentElement.getBoundingClientRect();
-  ctx.clearRect(0,0,r.width,r.height);
-  ctx.fillStyle = '#05080c'; ctx.fillRect(0,0,r.width,r.height);
-
-  const verAlturas = document.getElementById('chkAltura').checked;
-  const rejilla = document.getElementById('chkRejilla').checked;
-
-  for(let y=0;y<nivel.alto;y++){
-    for(let x=0;x<nivel.ancho;x++){
-      const i = idx(x,y);
-      const X = cam.x + x*esc, Y = cam.y + y*esc;
-      let c;
-      if(nivel.muros[i]) c = MAT[nivel.matPared[i]%MAT.length].color;
-      else if(verAlturas) c = colorAltura(nivel.piso[i] + 0.75*(nivel.techo[i]||0));
-      else c = modo==='cart' ? '#1a2430' : colorMaterialPiso(i);
-      ctx.fillStyle = c;
-      ctx.fillRect(X,Y,esc+0.5,esc+0.5);
-      if(!nivel.muros[i] && nivel.piso[i]!==0 && !verAlturas && modo==='arq'){
-        ctx.fillStyle = 'rgba(0,0,0,'+Math.min(.55,Math.abs(nivel.piso[i])*0.09)+')';
-        ctx.fillRect(X,Y,esc+0.5,esc+0.5);
-      }
-    }
-  }
-  // objetos
-  for(const o of nivel.objetos){
-    const X = cam.x + o.x*esc, Y = cam.y + o.y*esc;
-    ctx.beginPath();
-    ctx.arc(X,Y,Math.max(3, (o.radio||0.3)*esc*1.6), 0, 6.284);
-    ctx.fillStyle = o===sel ? '#3fb950' : '#d29922';
-    ctx.globalAlpha = .85; ctx.fill(); ctx.globalAlpha = 1;
-    if(o===sel){ ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke(); }
-    ctx.fillStyle = '#e6edf3'; ctx.font = '10px system-ui';
-    ctx.fillText(o.nombre||'obj', X+6, Y-6);
-  }
-  // enemigos
-  for(const e of nivel.enemigos){
-    const X = cam.x + e.x*esc, Y = cam.y + e.y*esc;
-    ctx.beginPath(); ctx.arc(X,Y,Math.max(2.5, esc*0.32), 0, 6.284);
-    ctx.fillStyle = '#f85149'; ctx.fill();
-  }
-  if(rejilla && esc>7){
-    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1;
-    ctx.beginPath();
-    for(let x=0;x<=nivel.ancho;x++){ ctx.moveTo(cam.x+x*esc, cam.y); ctx.lineTo(cam.x+x*esc, cam.y+nivel.alto*esc); }
-    for(let y=0;y<=nivel.alto;y++){ ctx.moveTo(cam.x, cam.y+y*esc); ctx.lineTo(cam.x+nivel.ancho*esc, cam.y+y*esc); }
-    ctx.stroke();
-  }
-  document.getElementById('info').textContent =
-    `${nivel.ancho}×${nivel.alto} · ${nivel.objetos.length} objetos · ${nivel.enemigos.length} enemigos`;
-}
-
-/* color del suelo segun su material, como lo pinta el motor */
-function colorMaterialPiso(i){
-  const m = MAT[nivel.matPiso[i]%MAT.length];
-  const base = (m && m.color) ? m.color : '#0f1620';
-  /* oscurecido para que las paredes sigan destacando */
-  return mezcla(base, '#05080c', 0.45);
-}
-function mezcla(a,b,t){
-  const p=h=>{h=h.replace('#','');return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)];};
-  const A=p(a), B=p(b);
-  const c=A.map((v,k)=>Math.round(v*(1-t)+B[k]*t));
-  return '#'+c.map(v=>('0'+v.toString(16)).slice(-2)).join('');
-}
-
-/* ---------------- pintar celdas ---------------- */
-function celdaDe(ev){
-  const r = cv.getBoundingClientRect();
-  const px = ev.clientX - r.left, py = ev.clientY - r.top;
-  const x = Math.floor((px-cam.x)/esc), y = Math.floor((py-cam.y)/esc);
-  return dentro(x,y) ? {x,y} : null;
-}
-
-function aplica(x,y){
-  const i = idx(x,y);
-  switch(herr){
-    case 'pared':   nivel.muros[i] = nivel.muros[i]?0:1;
-                    if(nivel.muros[i]) nivel.matPared[i]=matSel; break;
-    case 'borrar':  nivel.muros[i]=0; break;
-    case 'suelo':   nivel.muros[i]=0; nivel.matPiso[i]=matSel; break;
-    case 'techo':   nivel.matTecho[i]=matSel; break;   /* el techo es SU material */
-    case 'subir':   nivel.piso[i]  = Math.min(7, nivel.piso[i]+1); break;
-    case 'bajar':   nivel.piso[i]  = Math.max(-3, nivel.piso[i]-1); break;
-    case 'techoSub':nivel.techo[i] = Math.min(7, nivel.techo[i]+1); break;
-    case 'techoBaj':nivel.techo[i] = Math.max(0, nivel.techo[i]-1); break;
-    case 'alisar':  nivel.piso[i]  = 0; nivel.techo[i]=0; break;
-    case 'objeto': {
-      nivel.objetos.push({ nombre:'objeto'+(nivel.objetos.length+1), x:x+0.5, y:y+0.5,
-                           alto:1.8, radio:0.3, bloquea:false, textura:'piedra' });
-      sel = nivel.objetos[nivel.objetos.length-1];
-      panelSel();
-      break;
-    }
-    case 'enemigo':
-      nivel.enemigos.push({ tipo:0, x:x+0.5, y:y+0.5 });
-      break;
-    case 'spawn':   nivel.spawn = [x+0.5,y+0.5,0]; break;
-    case 'selec': {
-      // seleccionar el objeto mas cercano
-      let mejor=null, dmin=1e9;
-      for(const o of nivel.objetos){
-        const d = Math.hypot(o.x-(x+0.5), o.y-(y+0.5));
-        if(d<dmin){ dmin=d; mejor=o; }
-      }
-      sel = (dmin<1.2) ? mejor : null;
-      panelSel();
-      break;
-    }
-    /* --- modo cartografico --- */
-    case 'elevar':  nivel.piso[i] = Math.min(7, nivel.piso[i]+1); break;
-    case 'hundir':  nivel.piso[i] = Math.max(-3, nivel.piso[i]-1); break;
-    case 'plano':   nivel.piso[i] = nivel.piso[umbralPlano] ?? 0; break;
-    case 'pintar':  nivel.matPiso[i] = matSel; break;
-    case 'agua':    nivel.piso[i] = -2; nivel.matPiso[i] = 6; break;
-    case 'arbol':   nivel.objetos.push({ nombre:'arbol', x:x+0.5, y:y+0.5, alto:3,
-                                        radio:0.5, bloquea:true, textura:'madera' }); break;
-    case 'roca':    nivel.objetos.push({ nombre:'roca', x:x+0.5, y:y+0.5, alto:0.8,
-                                        radio:0.45, bloquea:true, textura:'piedra' }); break;
-  }
-}
-let umbralPlano = 0;
-
-function pintaEn(ev){
-  const c = celdaDe(ev);
-  if(!c) return;
-  document.getElementById('coord').textContent =
-    `x ${c.x}  y ${c.y}   suelo ${nivel.piso[idx(c.x,c.y)]}  techo ${nivel.techo[idx(c.x,c.y)]}`;
-  if(ultimaCelda && ultimaCelda.x===c.x && ultimaCelda.y===c.y) return;
-  ultimaCelda = c;
-  aplica(c.x,c.y);
-  pinta();
-}
-
-cv.addEventListener('pointerdown', ev=>{
-  cv.setPointerCapture(ev.pointerId);
-  arrastrando = true; boton = ev.button; ultimaCelda = null;
-  if(herr==='plano'){ const c=celdaDe(ev); if(c) umbralPlano = idx(c.x,c.y); }
-  pintaEn(ev);
-});
-cv.addEventListener('pointermove', ev=>{ if(arrastrando) pintaEn(ev); else {
-  const c = celdaDe(ev);
-  if(c) document.getElementById('coord').textContent =
-    `x ${c.x}  y ${c.y}   suelo ${nivel.piso[idx(c.x,c.y)]}  techo ${nivel.techo[idx(c.x,c.y)]}`;
-}});
-cv.addEventListener('pointerup', ()=>{ arrastrando=false; });
-cv.addEventListener('pointercancel', ()=>{ arrastrando=false; });
-cv.addEventListener('wheel', ev=>{
-  ev.preventDefault();
-  const f = ev.deltaY>0 ? 0.92 : 1.08;
-  const r = cv.getBoundingClientRect();
-  const px = ev.clientX-r.left, py = ev.clientY-r.top;
-  cam.x = px - (px-cam.x)*f; cam.y = py - (py-cam.y)*f;
-  esc *= f; pinta();
-}, {passive:false});
-
-/* ---------------- herramientas ---------------- */
-const HERRAMIENTAS = {
-  arq: [
-    { id:'pared',    ico:'🧱', txt:'Pared' },
-    { id:'techo',    ico:'▤',  txt:'Rellenar' },
-    { id:'borrar',   ico:'⌫',  txt:'Borrar' },
-    { id:'subir',    ico:'⬆',  txt:'Subir suelo' },
-    { id:'bajar',    ico:'⬇',  txt:'Bajar suelo' },
-    { id:'techoSub', ico:'⤒',  txt:'Subir techo' },
-    { id:'techoBaj', ico:'⤓',  txt:'Bajar techo' },
-    { id:'alisar',   ico:'▭',  txt:'Alisar' },
-    { id:'objeto',   ico:'◉',  txt:'Objeto 3D' },
-    { id:'enemigo',  ico:'☠',  txt:'Enemigo' },
-    { id:'spawn',    ico:'⚑',  txt:'Aparición' },
-    { id:'selec',    ico:'➤',  txt:'Seleccionar' }
-  ],
-  cart: [
-    { id:'elevar', ico:'⛰', txt:'Elevar' },
-    { id:'hundir', ico:'⛏', txt:'Hundir' },
-    { id:'plano',  ico:'▭', txt:'Meseta' },
-    { id:'pintar', ico:'🖌', txt:'Pintar' },
-    { id:'agua',   ico:'💧', txt:'Agua' },
-    { id:'alisar', ico:'≈', txt:'Alisar' },
-    { id:'arbol',  ico:'🌲', txt:'Árbol' },
-    { id:'roca',   ico:'🪨', txt:'Roca' },
-    { id:'enemigo',ico:'☠', txt:'Enemigo' },
-    { id:'spawn',  ico:'⚑', txt:'Aparición' },
-    { id:'selec',  ico:'➤', txt:'Seleccionar' }
-  ]
-};
-
-function pintaHerramientas(){
-  const cont = document.getElementById('herramientas');
-  cont.innerHTML = '';
-  for(const h of HERRAMIENTAS[modo]){
-    const b = document.createElement('button');
-    b.className = 'herr' + (h.id===herr?' on':'');
-    b.innerHTML = `<span class="ico">${h.ico}</span><span class="txt">${h.txt}</span>`;
-    b.onclick = ()=>{ herr = h.id; pintaHerramientas(); };
-    cont.appendChild(b);
-  }
-  const mats = document.getElementById('materiales');
-  mats.innerHTML = '';
-  for(const m of MAT){
-    const b = document.createElement('button');
-    b.className = 'herr' + (m.id===matSel?' on':'');
-    b.innerHTML = `<span class="ico" style="background:${m.color};width:14px;height:14px;border-radius:3px"></span><span class="txt">${m.nombre}</span>`;
-    b.onclick = ()=>{ matSel = m.id; pintaHerramientas(); };
-    mats.appendChild(b);
-  }
-}
-
-/* ---------------- panel de selección ---------------- */
-function panelSel(){
-  const cont = document.getElementById('sel');
-  if(!sel){
-    cont.innerHTML = '<div class="vacio">Toca un objeto con la herramienta ➤ para editarlo.</div>';
-    return;
-  }
-  cont.innerHTML = `
-    <div class="campo"><label>nombre</label><input type="text" id="oNom" value="${sel.nombre||''}"></div>
-    <div class="campo"><label>x</label><input type="number" step="0.1" id="oX" value="${sel.x}"></div>
-    <div class="campo"><label>y</label><input type="number" step="0.1" id="oY" value="${sel.y}"></div>
-    <div class="campo"><label>alto</label><input type="range" min="0.2" max="6" step="0.1" id="oAlto" value="${sel.alto}"></div>
-    <div class="campo"><label>radio</label><input type="range" min="0.1" max="1.5" step="0.05" id="oRadio" value="${sel.radio}"></div>
-    <div class="campo"><label>bloquea</label><input type="checkbox" id="oBloq" ${sel.bloquea?'checked':''}></div>
-    <div class="campo"><label>textura</label>
-      <select id="oTex">${MAT.map(m=>`<option ${m.nombre===sel.textura?'selected':''}>${m.nombre}</option>`).join('')}</select></div>
-    <button class="accion" id="oBorrar" style="color:#f85149">Eliminar objeto</button>
-    <div class="nota">Estos son los campos que el manifiesto del componente declara.
-      Si compilas un <code>.dks</code>, aquí aparecerán sus <code>%Params</code> reales.</div>
-  `;
-  const upd = ()=>{
-    sel.nombre = document.getElementById('oNom').value;
-    sel.x = parseFloat(document.getElementById('oX').value);
-    sel.y = parseFloat(document.getElementById('oY').value);
-    sel.alto = parseFloat(document.getElementById('oAlto').value);
-    sel.radio = parseFloat(document.getElementById('oRadio').value);
-    sel.bloquea = document.getElementById('oBloq').checked;
-    sel.textura = document.getElementById('oTex').value;
-    pinta();
-  };
-  ['oNom','oX','oY','oAlto','oRadio','oBloq','oTex'].forEach(id=>{
-    const el = document.getElementById(id);
-    if(el) el.oninput = upd;
-  });
-  document.getElementById('oBorrar').onclick = ()=>{
-    nivel.objetos = nivel.objetos.filter(o=>o!==sel);
-    sel = null; panelSel(); pinta();
-  };
-}
-
-/* ---------------- JSON ---------------- */
+/* ============================================================
+   COMPILAR / ABRIR / VALIDAR
+   ============================================================ */
 function aJSON(){
   return {
-    formato:'dek-nivel/1',
-    nombre: nivel.nombre,
-    ancho: nivel.ancho, alto: nivel.alto, celda:1.0, escalon:0.30,
+    formato:"dek-nivel/1",
+    nombre: nivel.nombre || document.getElementById("nombre").value || "sin-titulo",
+    ancho: nivel.an, alto: nivel.al, celda:1.0, escalon:0.30,
     cielo: nivel.cielo,
-    muros: Array.from(nivel.muros).join(''),
-    piso: rle(nivel.piso),
-    techo: rle(nivel.techo),
-    mat_piso: rle(nivel.matPiso),
-    mat_pared: rle(nivel.matPared),
-    mat_techo: rle(nivel.matTecho),
-    spawn: nivel.spawn || [2.5,2.5,0],
-    meta: 4,
-    salida: nivel.salida || [nivel.ancho-2.5,nivel.alto-2.5],
-    llave: nivel.llave || [nivel.ancho-3.5,2.5],
-    puerta: nivel.puerta || [Math.floor(nivel.ancho/2), nivel.alto-2],
+    muros: Array.from(nivel.muros).join(""),
+    piso: rle(nivel.piso), techo: rle(nivel.techo),
+    mat_piso: rle(nivel.matPiso), mat_pared: rle(nivel.matPared), mat_techo: rle(nivel.matTecho),
+    spawn: nivel.spawn, meta: 4,
+    salida: nivel.salida,
     enemigos: nivel.enemigos,
-    objetos: nivel.objetos.map(o=>({
-      nombre:o.nombre, textura:o.textura, x:o.x, y:o.y,
-      alto:o.alto, radio:o.radio, bloquea:o.bloquea
-    }))
+    objetos: nivel.objetos.map(o=>({nombre:o.nombre, textura:o.textura||"piedra",
+      x:o.x, y:o.y, alto:o.alto, radio:o.radio, bloquea:!!o.bloquea}))
   };
 }
+
 function deJSON(d){
-  nivel.nombre = d.nombre || 'sin titulo';
-  nivel.ancho = d.ancho || W_DEF; nivel.alto = d.alto || H_DEF;
-  const n = nivel.ancho*nivel.alto;
-  nivel.cielo = d.cielo || 'azul';
-  nivel.muros = new Uint8Array(n);
-  const m = (d.muros||'').replace(/[^0-9]/g,'');
-  for(let i=0;i<n && i<m.length;i++) nivel.muros[i] = parseInt(m[i],10);
-  nivel.piso = unrle(d.piso||'', n);
-  nivel.techo = unrle(d.techo||'', n);
-  nivel.matPiso = new Uint8Array(n);
-  nivel.matPared = new Uint8Array(n);
-  nivel.matTecho = new Uint8Array(n);
-  const mp = unrle(d.mat_piso||'', n), mw = unrle(d.mat_pared||'', n);
-  const mt = unrle(d.mat_techo||'', n);
-  for(let i=0;i<n;i++){
-    nivel.matPiso[i]=mp[i]||0; nivel.matPared[i]=mw[i]||1; nivel.matTecho[i]=mt[i]||3;
+  const an = clampi(d.ancho||24, 8, 48), al = clampi(d.alto||24, 8, 48);
+  nuevo(an, al);
+  nivel.nombre = d.nombre || "sin titulo";
+  nivel.cielo = d.cielo || "negro";
+  const m = (d.muros||"").replace(/[^0-9]/g,"");
+  for(let i=0;i<an*al && i<m.length;i++) nivel.muros[i] = +m[i] ? 1 : 0;
+  nivel.piso = unrle(d.piso||"", an*al);
+  nivel.techo = unrle(d.techo||"", an*al);
+  const mp = unrle(d.mat_piso||"", an*al);
+  const mw = unrle(d.mat_pared||"", an*al);
+  const mt = unrle(d.mat_techo||"", an*al);
+  for(let i=0;i<an*al;i++){
+    nivel.matPiso[i] = mp[i]||2; nivel.matPared[i] = mw[i]||1; nivel.matTecho[i] = mt[i]||3;
   }
-  nivel.objetos = d.objetos || [];
-  nivel.enemigos = d.enemigos || [];
-  nivel.spawn = d.spawn; nivel.salida = d.salida; nivel.llave = d.llave; nivel.puerta = d.puerta;
-  document.getElementById('nNombre').value = nivel.nombre;
-  document.getElementById('nAncho').value = nivel.ancho;
-  document.getElementById('nAlto').value = nivel.alto;
-  document.getElementById('nCielo').value = nivel.cielo;
-  sel = null; panelSel();
+  nivel.objetos = (d.objetos||[]).map(o=>({...o}));
+  nivel.enemigos = (d.enemigos||[]).map(o=>({...o}));
+  if(d.spawn) nivel.spawn = d.spawn;
+  if(d.salida) nivel.salida = d.salida;
+  document.getElementById("nombre").value = nivel.nombre;
+  sel = null; encuadra(); pintaPaneles(); pinta();
 }
 
-/* ---------------- descargas y apertura ---------------- */
-function descarga(nombre, texto, tipo){
-  const b = new Blob([texto], {type: tipo||'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(b); a.download = nombre; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-}
+function valida(){
+  const fallos = [];
+  const n = nivel.an*nivel.al;
+  if(nivel.an<8||nivel.an>48||nivel.al<8||nivel.al>48)
+    fallos.push("el mapa debe medir entre 8 y 48 en cada lado");
+  if(!dentro(Math.floor(nivel.spawn[0]), Math.floor(nivel.spawn[1])))
+    fallos.push("el spawn está fuera del mapa");
+  else if(solido(Math.floor(nivel.spawn[0]), Math.floor(nivel.spawn[1])))
+    fallos.push("el spawn está dentro de una pared: el jugador nacería atascado");
+  const sx=Math.floor(nivel.salida[0]), sy=Math.floor(nivel.salida[1]);
+  if(!dentro(sx,sy)) fallos.push("la salida está fuera del mapa");
+  else if(solido(sx,sy)) fallos.push("la salida está dentro de una pared");
 
-/* zip minimo sin compresion: cabecera local + central + fin */
-function crc32(buf){
-  let c, crc = 0xFFFFFFFF;
-  for(let n=0;n<buf.length;n++){
-    c = (crc ^ buf[n]) & 0xFF;
-    for(let k=0;k<8;k++) c = (c>>>1) ^ (0xEDB88320 & -(c&1));
-    crc = (crc>>>8) ^ c;
-  }
-  return (crc ^ 0xFFFFFFFF)>>>0;
-}
-function zip(ficheros){
-  const trozos = [], central = [];
-  let off = 0;
-  const enc = new TextEncoder();
-  for(const f of ficheros){
-    const datos = enc.encode(f.contenido);
-    const nombre = enc.encode(f.nombre);
-    const crc = crc32(datos);
-    const h = new DataView(new ArrayBuffer(30));
-    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true);
-    h.setUint16(6, 0, true); h.setUint16(8, 0, true);
-    h.setUint16(10, 0, true); h.setUint16(12, 0, true);
-    h.setUint32(14, crc, true); h.setUint32(18, datos.length, true);
-    h.setUint32(22, datos.length, true);
-    h.setUint16(26, nombre.length, true); h.setUint16(28, 0, true);
-    trozos.push(new Uint8Array(h.buffer), nombre, datos);
-
-    const c = new DataView(new ArrayBuffer(46));
-    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true);
-    c.setUint16(6, 20, true); c.setUint32(16, crc, true);
-    c.setUint32(20, datos.length, true); c.setUint32(24, datos.length, true);
-    c.setUint16(28, nombre.length, true);
-    c.setUint32(42, off, true);
-    central.push(new Uint8Array(c.buffer), nombre);
-    off += 30 + nombre.length + datos.length;
-  }
-  let tamCentral = central.reduce((a,b)=>a+b.length,0);
-  const fin = new DataView(new ArrayBuffer(22));
-  fin.setUint32(0, 0x06054b50, true);
-  fin.setUint16(8, ficheros.length, true); fin.setUint16(10, ficheros.length, true);
-  fin.setUint32(12, tamCentral, true); fin.setUint32(16, off, true);
-  return new Blob([...trozos, ...central, new Uint8Array(fin.buffer)],
-                  {type:'application/zip'});
-}
-
-/* manifiesto de ejemplo: el que generaria el compilador */
-function manifiestoEjemplo(){
-  return JSON.stringify({
-    formato:'dek-manifiesto/1',
-    componentes:[{
-      id:'Puerta',
-      editor:{categoria:'Gameplay', icono:'door', nombre:'Puerta'},
-      params:[
-        {nombre:'llave', tipo:'Symbol', defecto:'llave_roja'},
-        {nombre:'angulo', tipo:'Float', defecto:90, editor:{nombre:'Ángulo',min:0,max:180,step:1}},
-        {nombre:'velocidad', tipo:'Duracion', defecto:0.8}
-      ],
-      eventos:[{nombre:'IntentarAbrir'},{nombre:'Abierta'},{nombre:'Bloqueada'}],
-      estados:['abierta']
-    },{
-      id:'Salud',
-      editor:{categoria:'Gameplay', icono:'heart', nombre:'Sistema de salud'},
-      params:[{nombre:'vida_maxima', tipo:'Float', defecto:100, editor:{nombre:'Vida máxima',min:1,max:500,step:1}}],
-      eventos:[{nombre:'RecibirDanio'},{nombre:'Morir'}],
-      estados:['vida_actual']
-    }],
-    objetos:0, bytecode:0
-  }, null, 2);
-}
-
-/* ---------------- eventos de la interfaz ---------------- */
-document.getElementById('mArq').onclick = ()=>{
-  modo='arq'; document.getElementById('mArq').classList.add('on');
-  document.getElementById('mCart').classList.remove('on');
-  document.getElementById('modo-txt').textContent = 'Modo arquitectónico · interiores, alturas 0–7';
-  herr='pared'; pintaHerramientas(); pinta();
-};
-document.getElementById('mCart').onclick = ()=>{
-  modo='cart'; document.getElementById('mCart').classList.add('on');
-  document.getElementById('mArq').classList.remove('on');
-  document.getElementById('modo-txt').textContent = 'Modo cartográfico · exteriores, terreno';
-  herr='elevar'; pintaHerramientas(); pinta();
-};
-document.getElementById('chkAltura').onchange = pinta;
-document.getElementById('chkRejilla').onchange = pinta;
-document.getElementById('nAncho').onchange = e=>{ redimensiona(+e.target.value, nivel.alto); ajusta(); };
-document.getElementById('nAlto').onchange = e=>{ redimensiona(nivel.ancho, +e.target.value); ajusta(); };
-document.getElementById('nNombre').onchange = e=>{ nivel.nombre = e.target.value; };
-document.getElementById('nCielo').onchange = e=>{ nivel.cielo = e.target.value; };
-
-document.getElementById('bNuevo').onclick = ()=>{
-  nivel.muros.fill(0); nivel.piso.fill(0); nivel.techo.fill(0);
-  nivel.objetos = []; nivel.enemigos = []; sel = null;
-  panelSel(); pinta();
-};
-document.getElementById('bAbrir').onclick = ()=>{
-  const inp = document.createElement('input');
-  inp.type='file'; inp.accept='.json,.dekn';
-  inp.onchange = ()=>{
-    const f = inp.files[0]; if(!f) return;
-    f.text().then(t=>{
-      try{ deJSON(JSON.parse(t)); ajusta(); }
-      catch(err){ alert('No se pudo leer el nivel: '+err.message); }
-    });
-  };
-  inp.click();
-};
-document.getElementById('bGuardar').onclick = ()=>{
-  descarga((nivel.nombre||'nivel')+'.json', JSON.stringify(aJSON(), null, 1));
-};
-document.getElementById('bJson').onclick = ()=>{
-  descarga((nivel.nombre||'nivel')+'.json', JSON.stringify(aJSON(), null, 1));
-};
-document.getElementById('bManif').onclick = ()=>{
-  descarga('manifiesto.json', manifiestoEjemplo());
-};
-document.getElementById('bDekn').onclick = ()=>{
-  const n = aJSON();
-  const b = zip([
-    {nombre:'nivel.json', contenido: JSON.stringify(n, null, 1)},
-    {nombre:'manifiesto.json', contenido: manifiestoEjemplo()},
-    {nombre:'programa.dks', contenido:
-`// generado por DEK Studio
-@Editor(category: "Gameplay", icon: "door", display: "Puerta")
-#Component Puerta {
-    %Params { llave: Symbol = :llave_roja; }
-    %State  { abierta: Bool = false; }
-    !Event IntentarAbrir(actor: Entity, llave: Symbol)
-    !On IntentarAbrir(actor, llave) {
-        ~When llave == params.llave {
-            state.abierta <- true;
-            ui::mensaje("Abierta.");
-        }
-        ~Otherwise {
-            ui::mensaje("Cerrada.");
-        }
+  /* ¿se puede ir del spawn a la salida? BFS de 4 vecinos */
+  if(!fallos.length){
+    const vistos = new Uint8Array(n);
+    const cola = [Math.floor(nivel.spawn[1])*nivel.an + Math.floor(nivel.spawn[0])];
+    vistos[cola[0]] = 1;
+    for(let h=0; h<cola.length; h++){
+      const c = cola[h], cx = c%nivel.an, cy = (c/nivel.an)|0;
+      if(cx===sx && cy===sy) break;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=cx+dx, ny=cy+dy;
+        if(!dentro(nx,ny) || solido(nx,ny)) continue;
+        const k = ny*nivel.an+nx;
+        if(vistos[k]) continue;
+        vistos[k]=1; cola.push(k);
+      }
     }
+    if(!vistos[sy*nivel.an+sx]) fallos.push("no hay camino del spawn a la salida (el nivel sería imposible)");
+  }
+  /* materiales fuera de rango */
+  for(let i=0;i<n;i++){
+    if(nivel.matPared[i]>9 || nivel.matPiso[i]>9 || nivel.matTecho[i]>9){
+      fallos.push("hay celdas con material fuera de 0..9"); break;
+    }
+  }
+  return fallos;
 }
-`}
-  ]);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(b);
-  a.download = (nivel.nombre||'nivel')+'.dekn';
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
-};
-document.getElementById('bPreview').onclick = ()=>{
-  const c = document.getElementById('lienzo');
-  const viejo = document.getElementById('p3d');
-  if(viejo){ viejo.remove(); }
-  const d = document.createElement('div');
-  d.id='p3d';
-  d.style.cssText='position:absolute;inset:0;background:#05080c;display:flex;'+
-    'flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:5';
-  d.innerHTML = `
-    <div style="color:#8b949e;font-size:13px;text-align:center;max-width:420px;padding:0 20px">
-      <b style="color:#58a6ff">Preview del motor</b><br>
-      El nivel se exporta como <code>.dekn</code> y lo abre <b>DEK Run</b>,
-      que es el mismo código que corre en el móvil.<br><br>
-      <code style="font-size:11px">./dek --juega nivel.dekn preview.png</code>
-    </div>
-    <button class="accion azul" style="width:auto;padding:9px 18px" id="pCerrar">Volver al editor</button>`;
-  c.appendChild(d);
-  document.getElementById('pCerrar').onclick = ()=>d.remove();
-};
 
-/* ---------------- arranque ---------------- */
-pintaHerramientas();
-panelSel();
-window.addEventListener('resize', ajusta);
-/* nivel de ejemplo: una sala con el foso del nivel historico */
-/* nivel de ejemplo embebido: el historico exportado por el motor (asi el
-   editor abre con algo real aunque se sirva desde file:// o un sandbox) */
-try { deJSON({"formato":"dek-nivel/1","nombre":"nivel-historico","ancho":24,"alto":24,"celda":1.0,"escalon":0.3,"cielo":"azul","muros":"111111111111111111111111100000000000000000000001100222220000111110000001100200020000100010000001100200020000100010033301100200020000100010030001100222220000111110030001100000000000000000030001100000000004444400005001100000000004000400000001100000000004000400000001100000000004444400000001100000000000000000000001100777700000000000000001100700700006666600000001100700700006000600000001100777700006000600000001100000000006666600000001100000000000000000000001100008888000000000000001100008008000000000000001100008888000000000000001100000000000999000000001111111111111111111111111","piso":"207053121317011421112180612050302103021030580","techo":"2080442004420044200442920","spawn":[12.5,16.5,0],"meta":4,"salida":[21.5,21.5],"llave":[20.5,2.5],"puerta":[13,22],"enemigos":[{"tipo":0,"x":12.5,"y":12.5}],"objetos":[{"nombre":"pilar","x":6.5,"y":10.5,"alto":1.8,"radio":0.3,"bloquea":false},{"nombre":"pilar","x":6.5,"y":14.5,"alto":1.8,"radio":0.3,"bloquea":false},{"nombre":"totem","x":10.5,"y":10.5,"alto":1.8,"radio":0.3,"bloquea":false},{"nombre":"totem","x":10.5,"y":14.5,"alto":1.8,"radio":0.3,"bloquea":false}]}); } catch(e) {}
-ajusta();
-setTimeout(ajusta, 60);
+function compila(){
+  const fallos = valida();
+  if(fallos.length){
+    avisa("⚠ " + fallos[0] + (fallos.length>1 ? ` (+${fallos.length-1} más)` : ""), 5200);
+    document.getElementById("estado").textContent = "con avisos";
+    return false;
+  }
+  const txt = JSON.stringify(aJSON(), null, 1);
+  descarga((nivel.nombre||"nivel")+".json", txt);
+  avisa("✓ compilado: "+(txt.length/1024).toFixed(1)+" KB · nivel válido");
+  document.getElementById("estado").textContent = "compilado";
+  return true;
+}
+
+document.getElementById("bCompilar").onclick = compila;
+document.getElementById("bValidar").onclick = ()=>{
+  const f = valida();
+  if(!f.length){ avisa("✓ nivel válido: se puede jugar"); document.getElementById("estado").textContent="válido"; }
+  else { avisa("⚠ "+f.join(" · "), 6000); document.getElementById("estado").textContent="con avisos"; }
+};
+document.getElementById("bNuevo").onclick = ()=>{ nuevo(); pintaPaneles(); avisa("nivel nuevo"); };
+document.getElementById("bEjemplo").onclick = ()=>{ deJSON(ejemplo()); avisa("nivel de ejemplo cargado"); };
+document.getElementById("bAbrir").onclick = ()=> document.getElementById("fichero").click();
+document.getElementById("fichero").onchange = e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const lector = new FileReader();
+  lector.onload = ()=>{
+    try { deJSON(JSON.parse(lector.result)); avisa("abierto: "+f.name); }
+    catch(err){ avisa("⚠ no pude leer ese fichero: "+err.message, 5000); }
+  };
+  lector.readAsText(f);
+  e.target.value = "";
+};
+document.getElementById("bPNG").onclick = ()=>{
+  const a = document.createElement("a");
+  a.href = cv.toDataURL("image/png");
+  a.download = (nivel.nombre||"nivel")+"-mapa.png"; a.click();
+  avisa("imagen del mapa guardada");
+};
+document.getElementById("nombre").oninput = e=> nivel.nombre = e.target.value;
+
+/* zoom */
+document.getElementById("bZoomP").onclick = ()=>{ fijaZoom(Math.min(60,cam.z*1.2)); pinta(); };
+document.getElementById("bZoomM").onclick = ()=>{ fijaZoom(Math.max(4,cam.z/1.2)); pinta(); };
+document.getElementById("bCentrar").onclick = ()=>{ zoomManual=false; encuadra(); pinta(); };
+
+/* tabs */
+document.querySelectorAll(".tab").forEach(t=> t.onclick = ()=>{
+  tab = t.dataset.tab;
+  document.querySelectorAll(".tab").forEach(x=> x.classList.toggle("on", x===t));
+  pintaPaneles(); pinta();
+});
+
+/* teclado */
+addEventListener("keydown", e=>{
+  if(e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if(e.key>="1" && e.key<="9"){ matSel = +e.key; pintaPaneles(); pinta(); }
+  if(e.key==="b"||e.key==="B"){ herr="borrar"; pintaPaneles(); }
+  if(e.key==="g"||e.key==="G"){ mostrar.rejilla=!mostrar.rejilla; pintaPaneles(); pinta(); }
+  if(e.key==="a"||e.key==="A"){ mostrar.alturas=!mostrar.alturas; pintaPaneles(); pinta(); }
+  if((e.ctrlKey||e.metaKey) && (e.key==="s"||e.key==="S")){ e.preventDefault(); compila(); }
+});
+
+/* avisos */
+let avisoT = 0;
+function avisa(txt, ms=2600){
+  const el = document.getElementById("aviso");
+  el.textContent = txt; el.classList.add("on");
+  clearTimeout(avisoT);
+  avisoT = setTimeout(()=> el.classList.remove("on"), ms);
+}
+
+/* descarga */
+function descarga(nombre, texto){
+  const b = new Blob([texto], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(b); a.download = nombre; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ============================================================
+   NIVEL DE EJEMPLO: un cacho de The Backrooms, para que al abrir
+   el Studio haya algo que tocar en vez de una pantalla vacía.
+   ============================================================ */
+function ejemplo(){
+  const an=32, al=28, n=an*al;
+  const muros = new Array(n).fill(0);
+  const mp = new Array(n).fill(2), mw = new Array(n).fill(1), mt = new Array(n).fill(3);
+  const at=(x,y,v)=>{ if(x>=0&&y>=0&&x<an&&y<al) muros[y*an+x]=v; };
+  for(let x=0;x<an;x++){ at(x,0,1); at(x,al-1,1); }
+  for(let y=0;y<al;y++){ at(0,y,1); at(an-1,y,1); }
+  /* bloques de 8 con pasillos de 2: el patrón de The Backrooms */
+  for(let by=0; by<3; by++) for(let bx=0; bx<3; bx++){
+    const x0 = 1+bx*10, y0 = 1+by*9;
+    for(let y=y0;y<y0+7;y++) for(let x=x0;x<x0+8;x++){
+      const borde = (y===y0||y===y0+6||x===x0||x===x0+7);
+      /* la puerta va en la pared de abajo: da al pasillo horizontal */
+      if(borde && !(x===x0+3 && y===y0+6)) at(x,y,1);
+    }
+    for(let y=y0+1;y<y0+6;y++) for(let x=x0+1;x<x0+7;x++){
+      mp[y*an+x] = 2; mt[y*an+x] = 3;
+    }
+    mw[y0*an+x0] = 1;
+  }
+  const d = {
+    formato:"dek-nivel/1", nombre:"backrooms-studio", ancho:an, alto:al,
+    celda:1.0, escalon:0.30, cielo:"negro",
+    muros: muros.join(""),
+    piso: rle(new Int8Array(n)), techo: rle(new Int8Array(n)),
+    mat_piso: rle(mp), mat_pared: rle(mw), mat_techo: rle(mt),
+    spawn:[2.5,2.5,0], meta:4, salida:[an-2.5,al-2.5],
+    enemigos:[], objetos:[
+      {nombre:"pilar", x:16.5, y:14.5, alto:1.8, radio:0.3, bloquea:false, textura:"piedra"},
+      {nombre:"caja",  x:6.5,  y:20.5, alto:1.0, radio:0.45, bloquea:true,  textura:"madera"}
+    ]
+  };
+  return d;
+}
+
+/* ============================================================
+   ARRANQUE
+   ============================================================ */
+/* al cambiar el tamano de la ventana se recoloca la vista, salvo que el
+   usuario ya haya hecho zoom a mano (entonces se respeta su encuadre) */
+new ResizeObserver(()=>{ ajustaTam(); if(!zoomManual) encuadra(); pinta(); }).observe(zona);
+nuevo();
+deJSON(ejemplo());
+ajustaTam();
+pintaPaneles();
+document.getElementById("estado").textContent = "listo";
 </script>
 </body>
 </html>

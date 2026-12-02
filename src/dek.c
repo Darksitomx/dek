@@ -921,6 +921,29 @@ static void escribe_cadena_json(FILE *f, const char *txt)
     }
 }
 
+/* Medidas reales del nivel. El mapa vive en una tabla de 48x48, pero un
+   nivel de datos puede ser mas pequeno; lo que sobra no es mapa. */
+static int nivel_an(void) { return g_nivel_ancho > 0 ? g_nivel_ancho : DEK_MAP_W; }
+static int nivel_al(void) { return g_nivel_alto  > 0 ? g_nivel_alto  : DEK_MAP_H; }
+
+/* RLE de una tabla 48x48 recortada a ancho x alto: recorre fila a fila el
+   trozo que de verdad pertenece al nivel. */
+static void escribe_rle_filas(FILE *f, const signed char *tabla, int an, int al)
+{
+    int x, y, n = 0, v = 0, primero = 1;
+    for (y = 0; y < al; y++) {
+        for (x = 0; x < an; x++) {
+            int c = tabla[y * DEK_MAP_W + x];
+            if (c < 0) c = 0;
+            if (c > 9) c = 9;
+            if (!primero && c == v) { n++; continue; }
+            if (!primero) fprintf(f, "%d:%d", n, v);
+            primero = 0; n = 1; v = c;
+        }
+    }
+    if (!primero) fprintf(f, "%d:%d", n, v);
+}
+
 int dek_nivel_exporta(const char *ruta)
 {
     FILE *f = fopen(ruta, "wb");
@@ -930,20 +953,21 @@ int dek_nivel_exporta(const char *ruta)
     fprintf(f, "{\n  \"formato\": \"dek-nivel/1\",\n  \"nombre\": \"");
     escribe_cadena_json(f, g_nivel_nombre[0] ? g_nivel_nombre : "sin-titulo");
     fprintf(f, "\",\n");
-    fprintf(f, "  \"ancho\": %d, \"alto\": %d, \"celda\": 1.0, \"escalon\": 0.30,\n", DEK_MAP_W, DEK_MAP_H);
+    fprintf(f, "  \"ancho\": %d, \"alto\": %d, \"celda\": 1.0, \"escalon\": 0.30,\n",
+            nivel_an(), nivel_al());
     fprintf(f, "  \"cielo\": \"%s\",\n", g_nivel_cielo[0] ? g_nivel_cielo : "negro");
 
     fprintf(f, "  \"muros\": \"");
-    for (y = 0; y < DEK_MAP_H; y++)
-        for (x = 0; x < DEK_MAP_W; x++)
+    for (y = 0; y < nivel_al(); y++)
+        for (x = 0; x < nivel_an(); x++)
             fprintf(f, "%d", g_map[y][x] ? 1 : 0);
     fprintf(f, "\",\n");
 
-    fprintf(f, "  \"piso\": \"");     escribe_rle(f, &g_floor_z[0][0], DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n  \"techo\": \"");  escribe_rle(f, &g_ceil_z[0][0],  DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n  \"mat_piso\": \""); escribe_rle(f, &g_mat_piso[0][0], DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n  \"mat_pared\": \""); escribe_rle(f, &g_mat_pared[0][0], DEK_MAP_W * DEK_MAP_H);
-    fprintf(f, "\",\n  \"mat_techo\": \""); escribe_rle(f, &g_mat_techo[0][0], DEK_MAP_W * DEK_MAP_H);
+    fprintf(f, "  \"piso\": \"");     escribe_rle_filas(f, &g_floor_z[0][0], nivel_an(), nivel_al());
+    fprintf(f, "\",\n  \"techo\": \"");  escribe_rle_filas(f, &g_ceil_z[0][0], nivel_an(), nivel_al());
+    fprintf(f, "\",\n  \"mat_piso\": \""); escribe_rle_filas(f, &g_mat_piso[0][0], nivel_an(), nivel_al());
+    fprintf(f, "\",\n  \"mat_pared\": \""); escribe_rle_filas(f, &g_mat_pared[0][0], nivel_an(), nivel_al());
+    fprintf(f, "\",\n  \"mat_techo\": \""); escribe_rle_filas(f, &g_mat_techo[0][0], nivel_an(), nivel_al());
     fprintf(f, "\",\n");
 
     fprintf(f, "  \"spawn\": [%g, %g, %g],\n", g_nivel_spawn_x, g_nivel_spawn_y, g_nivel_spawn_dir);
@@ -1238,8 +1262,8 @@ void dek_celda_pon(int cx, int cy, int material)
 }
 
 /* ---- lo que necesita un EDITOR: tocar el mundo desde fuera ---- */
-int dek_mapa_ancho(void) { return DEK_MAP_W; }
-int dek_mapa_alto(void)  { return DEK_MAP_H; }
+int dek_mapa_ancho(void) { return g_nivel_ancho > 0 ? g_nivel_ancho : DEK_MAP_W; }
+int dek_mapa_alto(void)  { return g_nivel_alto  > 0 ? g_nivel_alto  : DEK_MAP_H; }
 
 void dek_material_pared_pon(int cx, int cy, int m) { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_mat_pared[cy][cx]=(signed char)m; }
 void dek_material_piso_pon(int cx, int cy, int m)  { if (cx>=0&&cy>=0&&cx<DEK_MAP_W&&cy<DEK_MAP_H) g_mat_piso[cy][cx]=(signed char)m; }

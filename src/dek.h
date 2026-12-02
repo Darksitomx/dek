@@ -171,6 +171,9 @@ extern double     g_nivel_salida_x, g_nivel_salida_y;
 extern double     g_nivel_llave_x, g_nivel_llave_y;
 extern int        g_nivel_puerta_c, g_nivel_puerta_f;
 extern int        g_nivel_techo_base;
+/* medidas REALES del nivel cargado (el mapa vive en 48x48, pero un nivel
+   de datos puede ser mas pequeno: esto es lo que se exporta y se recorre) */
+extern int        g_nivel_ancho, g_nivel_alto;
 
 void dek_nivel_limpia(void);
 void dek_nivel_olvida(void);   /* vuelve al nivel historico (quita el de datos) */

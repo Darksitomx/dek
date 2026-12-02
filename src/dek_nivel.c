@@ -91,8 +91,13 @@ static int j_objeto(jcur_t *c, j_cb cb, void *ud)
 }
 
 /* ---------------- estado del nivel cargado ---------------- */
+int g_nivel_ancho = DEK_MAP_W;
+int g_nivel_alto  = DEK_MAP_H;
+
 void dek_nivel_limpia(void)
 {
+    g_nivel_ancho = DEK_MAP_W;
+    g_nivel_alto  = DEK_MAP_H;
     int y, x;
     for (y = 0; y < DEK_MAP_H; y++)
         for (x = 0; x < DEK_MAP_W; x++) {
@@ -189,6 +194,8 @@ int dek_nivel_carga(const char *ruta)
                  if (a > 0 && a < DEK_MAP_H) alto_nivel = a; } }
         if (ancho_nivel <= 0 || ancho_nivel > DEK_MAP_W) ancho_nivel = DEK_MAP_W;
         if (alto_nivel  <= 0 || alto_nivel  > DEK_MAP_H) alto_nivel  = DEK_MAP_H;
+        g_nivel_ancho = ancho_nivel;
+        g_nivel_alto  = alto_nivel;
     }
 
     {
@@ -215,10 +222,14 @@ int dek_nivel_carga(const char *ruta)
                 char v[J_MAX / 2];
                 if (j_cadena(&c, v, sizeof v)) {
                     int i;
+                    /* Todo piedra por defecto: lo que queda fuera del nivel
+                       declarado no es mundo abierto, es roca. Asi un mapa de
+                       32x28 no tiene un vacio jugable de 48x48 alrededor. */
                     for (i = 0; i < DEK_MAP_W * DEK_MAP_H; i++)
-                        g_mapa[i / DEK_MAP_W][i % DEK_MAP_W] = 0;
+                        g_mapa[i / DEK_MAP_W][i % DEK_MAP_W] = 1;
                     for (i = 0; v[i] && i < ancho_nivel * alto_nivel; i++)
-                        g_mapa[i / ancho_nivel][i % ancho_nivel] = v[i] - '0';
+                        g_mapa[i / ancho_nivel][i % ancho_nivel] =
+                            (v[i] == '0') ? 0 : (signed char)(v[i] - '0');
                 }
             } else if (!strcmp(clave, "piso")) {
                 char v[J_MAX / 2];
@@ -277,8 +288,13 @@ int dek_nivel_carga(const char *ruta)
                 j_ver(&c, ']');
                 g_nivel_puerta_c = (int)a; g_nivel_puerta_f = (int)b;
             } else if (!strcmp(clave, "objetos")) {
-                /* [ {..}, {..} ] */
+                /* [ {..}, {..} ]  o  []  (un editor puede dejarlo vacio) */
                 if (j_ver(&c, '[')) {
+                    if (j_ver(&c, ']')) {          /* lista vacia: nada que leer */
+                        if (j_ver(&c, ',')) continue;
+                        j_ver(&c, '}');
+                        break;
+                    }
                     for (;;) {
                         char nom[24] = "", tx[24] = "";
                         double x = 0, y = 0, alto = 1, radio = 0.3;
@@ -318,6 +334,11 @@ int dek_nivel_carga(const char *ruta)
                 }
             } else if (!strcmp(clave, "enemigos")) {
                 if (j_ver(&c, '[')) {
+                    if (j_ver(&c, ']')) {          /* lista vacia: no abortar */
+                        if (j_ver(&c, ',')) continue;
+                        j_ver(&c, '}');
+                        break;
+                    }
                     for (;;) {
                         double x = 0, y = 0, tipo = 0;
                         if (!j_ver(&c, '{')) break;
