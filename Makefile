@@ -66,7 +66,28 @@ audio: $(OUT_J)
 imagenes: $(OUT_J)
 	@cd out && ./dek-clasico --galeria && ./dek-clasico --nivel
 
+## ------------------------------------------------------------------
+## BACKEND GPU (Fase B): OpenGL ES 2 headless. No forma parte de `make
+## test` (que sigue siendo software puro y verde sin GPU). Se prueba aparte
+## con `make test-gpu`, que usa llvmpipe si no hay GPU real.
+## ------------------------------------------------------------------
+SRC_ENG_NM = src/dek.c src/dek_audio.c src/dek_faces.c src/dek_nivel.c \
+             src/dek_paq.c src/dek_script.c src/dek_vm.c src/dek_reglas.c \
+             src/dek_camara.c
+GPU_LIBS = -lEGL -lGLESv2
+OUT_GPU  = out/gpu_test
+
+$(OUT_GPU): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_test.c $(DEC) src/dek_gpu.h
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I src -o $(OUT_GPU) $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_test.c $(LDLIBS) $(GPU_LIBS)
+
+gpu: $(OUT_GPU)
+
+test-gpu: $(OUT_GPU)
+	@echo "== backend GPU (headless) =="
+	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_GPU) --ppm out/gpu.ppm
+
 clean:
 	rm -rf out
 
-.PHONY: all test bench frames audio imagenes clean juego backrooms juegos
+.PHONY: all test bench frames audio imagenes clean juego backrooms juegos gpu test-gpu

@@ -211,6 +211,9 @@ int dek_mat_pared(int cx, int cy);
 int dek_mat_piso(int cx, int cy);
 int dek_mat_techo(int cx, int cy);
 int dek_ramp_material(int material);
+/* textura del motor en crudo (DEK_TEX_W*DEK_TEX_H, luminancia 0..255).
+ * La usa el rasterizador software y el backend GPU (dek_gpu.c). */
+const unsigned char *dek_textura(int id);
 
 /* --- disparadores: lo que el motor sabe de un nivel, sin saber de juego ---
    Un disparador es un punto con radio. Si es de toma, el motor lo marca
