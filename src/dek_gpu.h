@@ -37,4 +37,9 @@ const char *dek_gpu_info(void);
 /* Libera contexto, shaders, texturas y buffers. */
 void dek_gpu_apaga(void);
 
+/* Engancha este backend en el motor (dek_gpu_engancha) e inicializa EGL a
+ * la resolucion interna del motor. La llama la app (main.c con --gpu, o el
+ * test de integracion). Si no hay GPU, el motor sigue en software. */
+void dek_gpu_conecta(void);
+
 #endif /* DEK_GPU_H */

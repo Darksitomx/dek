@@ -124,6 +124,22 @@ enum { DEK_CAM_FPS = 0, DEK_CAM_LIBRE = 1, DEK_CAM_FIJA = 2 };
 void   dek_camara_modo(int modo);
 double dek_camara_pitch(void);
 double dek_camara_yaw(void);
+
+/* ---- backend GPU (Fase B): el mundo 3D puede dibujarse por GPU ----
+   El motor no depende de EGL: el backend se engancha con estos punteros
+   (lo hace dek_gpu_conecta() desde dek_gpu.c). Sin backend, o si la GPU no
+   arranca, el mundo sigue por el raycaster software y make test no cambia.
+   Con GPU activa, dek_render() dibuja el mundo por GPU y deja la capa
+   software (modelos, sprites, HUD) encima; dek_frame_rgb() compone ambas. */
+typedef struct {
+    int  (*init)(int w, int h);          /* 0 = GPU lista, -1 = software */
+    int  (*disponible)(void);
+    int  (*render)(void);                /* mundo 3D desde la camara actual */
+    const unsigned char *(*rgb)(void);   /* w*h*3 del mundo GPU */
+    const char *(*info)(void);
+} dek_gpu_t;
+void dek_gpu_engancha(const dek_gpu_t *gpu);  /* NULL = volver a software */
+int  dek_gpu_activa(void);                    /* 1 = mundo por GPU */
 int  dek_estado(void);
 int  dek_nivel(void);
 int  dek_tiene_llave(void);

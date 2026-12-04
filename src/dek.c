@@ -222,6 +222,15 @@ static unsigned char g_tex[DEK_NTEX][DEK_TEX_H][DEK_TEX_W];
 static unsigned char g_fb[DEK_H][DEK_W];
 static unsigned char g_rgb[DEK_H * DEK_W * 3];
 
+/* ---- backend GPU enganchado (Fase B). Sin backend, todo es software. ---- */
+static const dek_gpu_t *g_gpu = NULL;
+static int g_gpu_on = 0;
+/* indice centinela: pixel que la capa software NO ha tocado en modo GPU.
+ * En modo GPU el mundo lo pinta la GPU y g_fb se limpia a este valor; los
+ * modelos/sprites/HUD escriben encima. dek_frame_rgb() compone: centinela ->
+ * mundo GPU, otro valor -> paleta software. */
+#define GPU_TRANSP 255
+
 static dek_player_t g_p;
 static double g_pz;            /* altura de los pies sobre el suelo de referencia */
 
@@ -1661,9 +1670,21 @@ const unsigned char *dek_frame(void) { return &g_fb[0][0]; }
 const unsigned char *dek_frame_rgb(void)
 {
     int i, n = DEK_W * DEK_H;
-    for (i = 0; i < n; i++) {
-        const unsigned char *c = g_pal[g_fb[i / DEK_W][i % DEK_W]];
-        g_rgb[i * 3] = c[0]; g_rgb[i * 3 + 1] = c[1]; g_rgb[i * 3 + 2] = c[2];
+    if (g_gpu_on) {
+        /* compone: mundo GPU de fondo, capa software (modelos/sprites/HUD)
+           encima. El centinela marca lo que la capa software no toco. */
+        const unsigned char *mundo = g_gpu->rgb();
+        for (i = 0; i < n; i++) {
+            unsigned char idx = g_fb[i / DEK_W][i % DEK_W];
+            const unsigned char *c = (idx == GPU_TRANSP) ? mundo + i * 3
+                                                         : g_pal[idx];
+            g_rgb[i * 3] = c[0]; g_rgb[i * 3 + 1] = c[1]; g_rgb[i * 3 + 2] = c[2];
+        }
+    } else {
+        for (i = 0; i < n; i++) {
+            const unsigned char *c = g_pal[g_fb[i / DEK_W][i % DEK_W]];
+            g_rgb[i * 3] = c[0]; g_rgb[i * 3 + 1] = c[1]; g_rgb[i * 3 + 2] = c[2];
+        }
     }
     return g_rgb;
 }
@@ -2870,7 +2891,13 @@ static void draw_hud(void)
                 int dx = abs(x - DEK_W / 2), dy = abs(y - DEK_H / 2);
                 if (dx > DEK_W / 2 - band || dy > DEK_H / 2 - band) {
                     int cur = g_fb[y][x];
-                    g_fb[y][x] = (unsigned char)((cur & 0xE0) | (RAMP_RED + 8));
+                    if (g_gpu_on && cur == GPU_TRANSP) {
+                        /* borde rojo sobre el mundo GPU (pixel transparente) */
+                        g_fb[y][x] = (unsigned char)(RAMP_RED + 8);
+                    } else {
+                        /* sobre el HUD/sprites la mezcla es identica a software */
+                        g_fb[y][x] = (unsigned char)((cur & 0xE0) | (RAMP_RED + 8));
+                    }
                 }
             }
     }
@@ -2995,13 +3022,23 @@ void dek_dibuja_malla(void)
     }
 }
 
+void dek_gpu_engancha(const dek_gpu_t *gpu)
+{
+    g_gpu = gpu;
+    g_gpu_on = 0;
+    if (gpu && gpu->init && gpu->disponible && gpu->render && gpu->rgb) {
+        if (gpu->init(DEK_W, DEK_H) == 0 && gpu->disponible())
+            g_gpu_on = 1;
+    }
+}
+int dek_gpu_activa(void) { return g_gpu_on; }
+
 void dek_render(void)
 {
     double dirx = cos(g_p.dir), diry = sin(g_p.dir);
     double planex = -diry * PLANE, planey = dirx * PLANE;
     int x;
 
-    (void)x;
     /* pasada 1: profundidad por columna (no pinta) — los planos y los
        sprites necesitan g_dist/g_top/g_bot antes de dibujar */
     g_solo_medidas = 1;
@@ -3010,13 +3047,20 @@ void dek_render(void)
         cast_column(x, camx, dirx, diry, planex, planey);
     }
     g_solo_medidas = 0;
-    /* pasada 2: suelo y techo con perspectiva real */
-    draw_planes(dirx, diry, planex, planey);
-    /* pasada 3: paredes por columna, ENCIMA (antes se pintaban primero y el
-       techo las tapaba: solo se veia el muro de la izquierda) */
-    for (x = 0; x < DEK_W; x++) {
-        double camx = 2.0 * x / DEK_W - 1.0;
-        cast_column(x, camx, dirx, diry, planex, planey);
+    if (g_gpu_on) {
+        /* el mundo 3D lo dibuja la GPU; la capa software (modelos, sprites,
+           HUD) se compone encima. g_fb queda transparente (centinela). */
+        g_gpu->render();
+        memset(g_fb, GPU_TRANSP, sizeof g_fb);
+    } else {
+        /* pasada 2: suelo y techo con perspectiva real */
+        draw_planes(dirx, diry, planex, planey);
+        /* pasada 3: paredes por columna, ENCIMA (antes se pintaban primero y el
+           techo las tapaba: solo se veia el muro de la izquierda) */
+        for (x = 0; x < DEK_W; x++) {
+            double camx = 2.0 * x / DEK_W - 1.0;
+            cast_column(x, camx, dirx, diry, planex, planey);
+        }
     }
     /* pasada 3: solo MODELOS 3D (comparten zbuffer, tapan y son tapados) */
     dek_dibuja_malla();

@@ -41,7 +41,39 @@ int  dek_gpu_render(void);         /* dibuja el nivel desde la cámara actual */
 const unsigned char *dek_gpu_rgb(void);  /* w*h*3, origen arriba-izquierda */
 const char *dek_gpu_info(void);    /* renderer GL */
 void dek_gpu_apaga(void);
+void dek_gpu_conecta(void);        /* engancha el backend en el motor */
 ```
+
+## Integración en vivo (B2)
+
+El núcleo no depende de EGL: el backend se engancha con punteros.
+
+```c
+/* dek.h */
+typedef struct { int (*init)(int,int); int (*disponible)(void);
+                 int (*render)(void); const unsigned char *(*rgb)(void);
+                 const char *(*info)(void); } dek_gpu_t;
+void dek_gpu_engancha(const dek_gpu_t *gpu);  /* NULL = software */
+int  dek_gpu_activa(void);
+```
+
+`dek_gpu_conecta()` (en `dek_gpu.c`) llama a `dek_gpu_engancha` con sus
+funciones e inicializa EGL a la resolución interna. Con GPU activa:
+
+- `dek_render()` hace el pase de profundidad (los sprites lo necesitan),
+  dibuja el mundo por GPU y limpia `g_fb` al centinela `255`. Encima van
+  modelos, sprites y HUD software, igual que siempre.
+- `dek_frame_rgb()` compone: centinela → mundo GPU, otro valor → paleta.
+  El HUD/sprites quedan **idénticos** al modo software.
+- La proyección GPU iguala la del raycaster (focal anamórfica) para que los
+  sprites se alineen con la geometría.
+
+Sin GPU, o con `dek_gpu_engancha(NULL)`, todo vuelve al raycaster software
+sin cambios (`make test` verde, paridad exacta del modo FPS).
+
+Los binarios de juego enlazados con `dek_gpu.c` aceptan `--gpu [salida.png]`
+(p.ej. `out/dek-clasico-gpu --gpu`), que engancha el juego, activa la GPU y
+captura un frame con el mundo GPU + HUD.
 
 ## Compilar y probar
 
@@ -51,14 +83,19 @@ Necesita headers y librerías EGL/GLES2:
 - Termux: `pkg install mesa libglvnd-dev`.
 
 ```sh
-make gpu        # compila out/gpu_test
-make test-gpu   # render headless + comprobaciones + out/gpu_cam*.ppm
+make gpu        # out/gpu_test, out/gpu_integracion, out/dek-clasico-gpu
+make test-gpu   # backend headless + integracion (mundo GPU + HUD)
 ```
 
-`make test-gpu` usa llvmpipe si no hay GPU real. La prueba coloca la cámara
-en una celda libre, gira 4 orientaciones y comprueba que cada frame tiene
-variación (no es plano) y que girar cambia la imagen. Guarda PPM para
-inspección visual. Si no hay GPU, marca SKIP y no falla.
+`make test-gpu` usa llvmpipe si no hay GPU real y corre dos pruebas:
+
+- `gpu_test`: coloca la cámara en una celda libre, gira 4 orientaciones y
+  comprueba que cada frame tiene variación y que girar cambia la imagen.
+- `gpu_integracion`: engancha el juego clásico (HUD + enemigos), renderiza
+  con y sin GPU desde el mismo estado y comprueba que el HUD es idéntico
+  (0% de píxeles distintos) y que el mundo GPU difiere del raycaster.
+
+Ambas guardan PPM para inspección visual y marcan SKIP si no hay GPU.
 
 ## Validado
 
@@ -69,7 +106,8 @@ inspección visual. Si no hay GPU, marca SKIP y no falla.
 
 ## Pendiente (siguientes pasos de Fase B)
 
-- Integrar el backend en el camino de frame en vivo (`dek_frame_rgb`) con
-  composición del HUD/sprites encima del mundo GPU.
 - Materiales con mapas de normales, sombras, mallas glTF, post-proceso.
 - Backend GLES3 y selección automática GPU/software por dispositivo.
+- Conexión a la GPU real del APK Android (SurfaceView / contexto EGL de la
+  app), en lugar del pbuffer headless.
+- Caché de la geometría del nivel (hoy se reconstruye cada frame).

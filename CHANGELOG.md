@@ -22,6 +22,12 @@ Versionado: [SemVer](https://semver.org/lang/es/).
   válido para llvmpipe (pruebas) y para la GPU real en Android. Produce un
   framebuffer RGB. API `dek_gpu_init/render/rgb/info/apaga`. Prueba headless
   `make test-gpu` (no forma parte de `make test`, que sigue software puro).
+- **Integración GPU en el camino de frame en vivo** (Fase B2): `dek_gpu_t`
+  (hooks) + `dek_gpu_engancha`/`dek_gpu_activa` en el núcleo; con GPU activa,
+  `dek_render` dibuja el mundo por GPU y compone encima modelos, sprites y
+  HUD software (`dek_frame_rgb`). El HUD se conserva idéntico al software.
+  Flag `--gpu` en los binarios de juego (`out/dek-clasico-gpu`) y prueba
+  `out/gpu_integracion` (HUD idéntico, mundo GPU distinto del raycaster).
 
 ### Cambiado
 - **Fase A (desacople):** la lógica de FPS (cuota de bajas, puntos de
@@ -31,16 +37,18 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 - **Fase A (cámara):** el giro/cabeceo de la vista sale de `dek_tick`
   hacia el módulo de cámara. El modo FPS conserva el comportamiento
   histórico (el bot del clásico reproduce los mismos frames).
-- **Fase B (render GPU, primer paso):** el mundo 3D deja de depender del
-  raycaster software cuando hay GPU: `dek_gpu.c` dibuja la geometría real
-  con GLES2. El rasterizador software queda como *fallback* intacto
-  (`make test` verde sin GPU). Validado headless con llvmpipe en escritorio
-  y en Android (Termux, zink/Vulkan sobre llvmpipe), con frames idénticos.
+- **Fase B (render GPU):** el mundo 3D deja de depender del raycaster
+  software cuando hay GPU: `dek_gpu.c` dibuja la geometría real con GLES2 y
+  se integra en `dek_render`/`dek_frame_rgb` con el HUD/sprites software
+  encima. El rasterizador software queda como *fallback* intacto
+  (`make test` verde sin GPU, paridad exacta del modo FPS). Validado headless
+  con llvmpipe en escritorio y en Android (Termux, zink/Vulkan sobre
+  llvmpipe): backend y integración con frames idénticos en ambos.
 
 ### Planificado (siguientes entregas 9.x)
-- Render GPU (siguientes pasos): integrar el backend en el camino de frame
-  en vivo con composición del HUD, materiales con normales y sombras,
-  mallas glTF, post-proceso y backend GLES3.
+- Render GPU (siguientes pasos): materiales con mapas de normales y sombras,
+  mallas glTF, post-proceso, backend GLES3 y conexión a la GPU real del APK
+  Android (SurfaceView).
 - Física, audio con música, animación, UI, guardado.
 - Studio con preview 3D real (WASM) e inspector de componentes.
 - Demos de géneros no-shooter (plataformas, top-down).

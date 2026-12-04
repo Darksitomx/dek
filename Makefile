@@ -76,16 +76,30 @@ SRC_ENG_NM = src/dek.c src/dek_audio.c src/dek_faces.c src/dek_nivel.c \
              src/dek_camara.c
 GPU_LIBS = -lEGL -lGLESv2
 OUT_GPU  = out/gpu_test
+OUT_GI   = out/gpu_integracion
+OUT_JG   = out/dek-clasico-gpu
 
 $(OUT_GPU): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_test.c $(DEC) src/dek_gpu.h
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I src -o $(OUT_GPU) $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_test.c $(LDLIBS) $(GPU_LIBS)
 
-gpu: $(OUT_GPU)
+## integracion: el juego clasico real (HUD + enemigos) sobre el mundo GPU
+$(OUT_GI): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_integracion.c games/fps-kit/reglas-fps.c $(DEC) src/dek_gpu.h
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I src -o $(OUT_GI) $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_integracion.c games/fps-kit/reglas-fps.c $(LDLIBS) $(GPU_LIBS)
 
-test-gpu: $(OUT_GPU)
+## el juego clasico enlazado con el backend GPU: ./out/dek-clasico-gpu --gpu
+$(OUT_JG): $(SRC_ENG) src/dek_gpu.c games/fps-kit/reglas-fps.c $(DEC) src/dek_gpu.h
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I src -o $(OUT_JG) $(SRC_ENG) src/dek_gpu.c games/fps-kit/reglas-fps.c $(LDLIBS) $(GPU_LIBS)
+
+gpu: $(OUT_GPU) $(OUT_GI) $(OUT_JG)
+
+test-gpu: $(OUT_GPU) $(OUT_GI)
 	@echo "== backend GPU (headless) =="
 	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_GPU) --ppm out/gpu.ppm
+	@echo "== integracion GPU (mundo GPU + HUD software) =="
+	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_GI)
 
 clean:
 	rm -rf out

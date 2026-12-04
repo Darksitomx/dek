@@ -14,6 +14,9 @@
    caja de arena. Asi el binario del motor no arrastra logica de juego. */
 const dek_reglas_t *juego_clasico(void)   __attribute__((weak));
 const dek_reglas_t *juego_backrooms(void) __attribute__((weak));
+/* backend GPU: solo existe si se enlaza dek_gpu.c (binarios -gpu). Si no,
+   queda a NULL y --gpu avisa de que sigue en software. */
+void dek_gpu_conecta(void) __attribute__((weak));
 #include "dek_audio.h"
 #include "dek_script.h"
 void dek_vm_enciende(int on);
@@ -594,6 +597,30 @@ int main(int argc, char **argv)
     int i;
 
     if (argc > 1 && strcmp(argv[1], "--bench") == 0) return bench();
+
+    if (argc > 1 && strcmp(argv[1], "--gpu") == 0) {
+        /* mundo 3D por GPU con el HUD/sprites software encima: --gpu [salida.png]
+           Requiere enlazar dek_gpu.c (binarios -gpu). Sin GPU, sigue software. */
+        dek_input_t in;
+        int k;
+        const char *out = (argc > 2) ? argv[2] : "gpu.png";
+        memset(&in, 0, sizeof(in));
+        if (juego_clasico) dek_reglas_engancha(juego_clasico());
+        else if (juego_backrooms) dek_reglas_engancha(juego_backrooms());
+        dek_init();
+        if (dek_gpu_conecta) dek_gpu_conecta();
+        printf("GPU: %s\n", dek_gpu_activa() ? "activa (mundo por GPU)" : "no disponible (software)");
+        in.move = 1.0;
+        for (k = 0; k < 75; k++) {
+            in.turn = (k > 45) ? 0.55 : 0.0;
+            dek_advance_clock(1.0 / 30); dek_tick(1.0 / 30, &in);
+        }
+        dek_render();
+        crc_init();
+        if (write_png(out, DEK_W, DEK_H, 2)) return 1;
+        printf("%s escrito (%dx%d)\n", out, DEK_W * 2, DEK_H * 2);
+        return 0;
+    }
 
     if (argc > 2 && strcmp(argv[1], "--compila") == 0) {
         /* compila un .dks: --compila fuente.dks [salida.dksc] */

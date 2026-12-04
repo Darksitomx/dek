@@ -53,14 +53,6 @@ static void mat_mul(float *r, const float *a, const float *b){
     memcpy(r,t,16*sizeof(float));
 }
 
-static void mat_persp(float *m, float fovh, float aspect, float near, float far){
-    float f = 1.0f/tanf(fovh*0.5f);   /* fov horizontal */
-    memset(m,0,16*sizeof(float));
-    m[0]=f/aspect; m[5]=f;
-    m[10]=(far+near)/(near-far); m[11]=-1;
-    m[14]=(2*far*near)/(near-far);
-}
-
 static void mat_look(float *m, const float *eye, const float *fwd, const float *up){
     float s[3], u[3], f[3]; int i;
     for(i=0;i<3;i++) f[i]=fwd[i];
@@ -353,7 +345,7 @@ const char *dek_gpu_info(void){ return g_info; }
 
 int dek_gpu_render(void){
     float eye[3],fwd[3],up[3]={0,0,1},view[16],proj[16],vp[16];
-    float yaw,pitch,fovh;
+    float yaw,pitch,plane,near=0.05f,far=80.0f;
     dek_player_t *p;
     if(!g_listo) return -1;
     gpu_geometria();
@@ -362,9 +354,15 @@ int dek_gpu_render(void){
     eye[0]=(float)p->x; eye[1]=(float)p->y;
     eye[2]=(float)(dek_altura_suelo(p->x,p->y)+GPU_Z_OJO);
     fwd[0]=cosf(yaw)*cosf(pitch); fwd[1]=sinf(yaw)*cosf(pitch); fwd[2]=sinf(pitch);
-    fovh=80.0f*(float)DEK_PI/180.0f;
     mat_look(view,eye,fwd,up);
-    mat_persp(proj,fovh,(float)g_ancho/g_alto,0.05f,80.0f);
+    /* Proyeccion identica a la del raycaster: focal horizontal (W/2)/PLANE
+       y vertical H/2 (anamorfica). Asi los sprites y el HUD software, que
+       usan esa proyeccion, se alinean con la geometria GPU. */
+    plane=0.5f/tanf((float)DEK_PI/6.0f);   /* FOV 60deg -> semiangulo 30deg */
+    mat_ident(proj);
+    proj[0]=1.0f/plane; proj[5]=1.0f;
+    proj[10]=(far+near)/(near-far); proj[11]=-1.0f;
+    proj[14]=(2.0f*far*near)/(near-far);
     mat_mul(vp,proj,view);
 
     glClearColor(0.02f,0.02f,0.03f,1);
@@ -417,4 +415,11 @@ void dek_gpu_apaga(void){
     g_muros.cap=g_suelos.cap=g_techos.cap=0;
     g_dpy=EGL_NO_DISPLAY; g_ctx=EGL_NO_CONTEXT; g_surf=EGL_NO_SURFACE;
     g_prog=0; g_listo=0;
+}
+
+void dek_gpu_conecta(void){
+    static const dek_gpu_t hooks = {
+        dek_gpu_init, dek_gpu_disponible, dek_gpu_render, dek_gpu_rgb, dek_gpu_info
+    };
+    dek_gpu_engancha(&hooks);
 }
