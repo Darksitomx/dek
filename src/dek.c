@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — nucleo del motor (C99, sin dependencias).
 
@@ -43,12 +44,9 @@ static int    g_state = GS_PLAY;
 static double g_state_t;
 static int    g_level, g_lives;
 
-static const double g_spawn[][2] = {
-    { 12.5, 12.5 }, { 18.5, 12.5 }, {  8.5,  8.5 }, { 16.5,  4.5 },
-    {  2.5, 18.5 }, { 20.5, 19.5 }, { 10.5, 20.5 }, {  6.5,  2.5 },
-    { 14.5, 17.5 }, { 21.5,  9.5 }
-};
-#define N_SPAWNS ((int)(sizeof(g_spawn) / sizeof(g_spawn[0])))
+/* v9: los puntos de aparición y la cuota de bajas YA NO viven aquí. Los
+   decide el kit de juego (games/fps-kit) a través de dek_reglas_t.dirige_spawn
+   y meta_bajas. El motor solo expone dek_crea_enemigo()/dek_enemigos_vivos(). */
 
 /* Fuente 5x3 en 15 bits (fila a fila, de arriba a abajo). El motor la usa
    para los rotulos de SU HUD; el juego puede usar dek_texto() con lo que
@@ -134,7 +132,6 @@ void dek_malla_sucia(void);
 int  dek_vertices(void);
 int  dek_caras(void);
 int  dek_grado(int i);
-static const int g_meta[3];
 static void update_pickups(void);
 static void spawn_thing(int slot, int xi, int yi, int kind);
 static void draw_llave(int sx0, int sy0, int sw, int sh, double dist);
@@ -304,7 +301,7 @@ static int    g_pain_flash;      /* frames de destello rojo */
 static int    g_fire_flash;      /* frames de fogonazo */
 static int    g_pending_shot;
 static double g_hit_marker;      /* tiempo de marca de impacto */
-static int    g_kills, g_spawned;
+static int    g_kills;           /* contador genérico de entidades abatidas */
 
 /* tablas de trigonometria: 512 entradas, como Doom. Quita 640 cos/sin
    por frame y hace el render determinista entre plataformas. */
@@ -413,45 +410,9 @@ static void update_ai(double dt)
         }
     }
 
-    /* si no queda ninguno vivo y falta para la meta, aparece uno ya */
-    if (g_kills < g_meta[g_level]) {
-        int vivos = 0, q;
-        for (q = 0; q < g_nthings; q++) if (g_things[q].alive) vivos++;
-        if (!vivos) {
-            int slot = free_thing();
-            if (slot >= 0) {
-                int k = g_spawned % N_SPAWNS, intento;
-                for (intento = 0; intento < N_SPAWNS; intento++) {
-                    k = (g_spawned + intento) % N_SPAWNS;
-                    if (dek_celda_libre((int)g_spawn[k][0], (int)g_spawn[k][1])) break;
-                }
-                spawn_thing(slot, (int)g_spawn[k][0], (int)g_spawn[k][1], EK_GRUNT);
-                g_spawned++;
-            }
-        }
-    }
-
-    /* respawn: presion constante, y los bichos malos solo salen despues */
-    if (g_kills < g_meta[g_level] && g_kills + 1 > g_spawned && g_spawned < N_SPAWNS) {
-        int slot = free_thing();
-        if (slot >= 0 && (rand() % 100) < 40) {
-            int k = g_spawned % N_SPAWNS;
-            int r = rand() % 100, tipo;
-            double ddx = g_spawn[k][0] + 0.5 - g_p.x;
-            double ddy = g_spawn[k][1] + 0.5 - g_p.y;
-            /* celda libre y a mas de 5 celdas del jugador; si el punto
-               cae en pared, se prueba el siguiente (un bicho dentro de
-               un muro no se puede matar y bloquea la meta de bajas) */
-            if (dek_celda_libre((int)g_spawn[k][0], (int)g_spawn[k][1]) &&
-                ddx * ddx + ddy * ddy >= 25.0) {
-                if (g_level == 0)      tipo = (r < 70) ? EK_GRUNT : EK_RUNNER;
-                else if (g_level == 1) tipo = (r < 45) ? EK_GRUNT : (r < 80 ? EK_RUNNER : EK_SPITTER);
-                else                   tipo = (r < 30) ? EK_GRUNT : (r < 55 ? EK_RUNNER : (r < 80 ? EK_SPITTER : EK_BRUTE));
-                spawn_thing(slot, (int)g_spawn[k][0], (int)g_spawn[k][1], tipo);
-            }
-            g_spawned++;
-        }
-    }
+    /* v9: la dirección de aparición (cuándo, dónde y cuántos) es del JUEGO.
+       El motor solo simula la IA de lo que ya existe y avisa al kit. */
+    dek_avisa_spawn(dt);
 }
 
 
@@ -463,7 +424,6 @@ void dek_malla_sucia(void);
 int  dek_vertices(void);
 int  dek_caras(void);
 int  dek_grado(int i);
-static const int g_meta[3];
 static void update_pickups(void);
 static void spawn_thing(int slot, int xi, int yi, int kind);
 static void draw_llave(int sx0, int sy0, int sw, int sh, double dist);
@@ -830,17 +790,9 @@ static void alturas_init(void)
 }
 
 #define NIVELES 3
-static const int g_meta[NIVELES] = { 4, 6, 8 };     /* bajas necesarias */
-static const double g_salida[NIVELES][2] = {
-    { 21.5, 21.5 }, { 21.5, 21.5 }, { 2.5, 2.5 }
-};
-static const double g_llave_pos[NIVELES][2] = {
-    { 20.5,  2.5 }, {  2.5, 20.5 }, { 21.5,  2.5 }
-};
-/* La puerta cierra el pasillo de la fila 22 (unica salida al sur).
-   Se tapan con marco las celdas vecinas para que no se pueda rodear. */
-static const int g_puerta_fila[NIVELES] = { 22, 1, 22 };
-static const int g_puerta_col[NIVELES] = { 13, 11, 13 };
+/* v9: la cuota de bajas (g_meta), los puntos de salida/llave/puerta por nivel
+   y los puntos de spawn YA NO viven en el motor. Son datos del kit de juego
+   (games/fps-kit). Aqui solo queda el contador generico de nivel. */
 static double g_nivel_t;
 static int    g_key_taken[NIVELES];
 
@@ -1073,19 +1025,35 @@ static int free_thing(void)
     return -1;
 }
 
+/* ---- API genérica de entidades (v9) -------------------------------------
+   El juego crea enemigos con esto; el motor no decide cuotas ni sitios. */
+int dek_crea_enemigo(int kind, int cx, int cy)
+{
+    int slot = free_thing();
+    if (slot < 0) return -1;
+    if (kind < 0 || kind > 3) kind = 0;
+    spawn_thing(slot, cx, cy, kind);
+    return slot;
+}
+
+int dek_enemigos_vivos(void)
+{
+    int i, n = 0;
+    for (i = 0; i < g_nthings; i++) if (g_things[i].alive) n++;
+    return n;
+}
+
+int dek_hay_slot_enemigo(void) { return free_thing() >= 0; }
+
 static void level_reset(void)
 {
     int i;
-    g_nthings = 0; g_npickup = 0; g_spawned = 0;
+    g_nthings = 0; g_npickup = 0;
     g_kills = 0;
     for (i = 0; i < MAX_THINGS; i++) g_things[i].alive = 0;
     for (i = 0; i < MAX_SHOTS; i++) g_shots[i].active = 0;
     for (i = 0; i < MAX_PARTS; i++) g_parts[i].life = 0;
     g_pain_flash = 0; g_fire_flash = 0; g_pending_shot = 0; g_hit_marker = 0;
-
-    /* el primer enemigo aparece delante del jugador */
-    spawn_thing(0, 12, 12, 0);
-    g_spawned = 1;
 
     g_pickup[g_npickup].x = 4.5;  g_pickup[g_npickup].y = 20.5;
     g_pickup[g_npickup].kind = 0; g_pickup[g_npickup].taken = 0; g_npickup++;
@@ -1156,7 +1124,6 @@ void level_start(int n)
     g_salida_avisada = 0;
     g_cerca_salida_dirty = 1;
     (void)i;
-    (void)g_puerta_fila; (void)g_puerta_col; (void)g_llave_pos;
     /* el aviso va AL FINAL: el juego coloca sus disparadores y el motor no
        se los borra despues (antes iba al principio y se perdian) */
     dek_avisa_nivel(g_level);
@@ -1597,7 +1564,7 @@ double dek_luz_en(double x, double y)
 
 int  dek_vidas(void) { return g_lives; }
 int  dek_bajas(void) { return g_kills; }
-int  dek_meta(void) { return g_meta[g_level]; }
+int  dek_meta(void) { return dek_reglas_meta(); }
 
 /* Devuelve el punto al que el bot debe ir. Ya no sabe de llaves ni de
    puertas: recorre los disparadores que haya puesto el juego y devuelve el

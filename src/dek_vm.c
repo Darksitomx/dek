@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — maquina virtual de DekScript
    Pila de valores, corrutinas para ~Pause (sin hilos: un solo hilo real

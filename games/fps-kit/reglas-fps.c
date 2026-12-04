@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /*
    Juego CLASICO de DEK — el de siempre: matar N, coger la llave, abrir la
    puerta, llegar a la salida.
@@ -22,7 +23,6 @@
 
 #define NIVELES 3
 static const int    g_meta[NIVELES]  = { 4, 6, 8 };
-static const double g_salida[NIVELES][2] = { {21.5,21.5}, {21.5,21.5}, {2.5,2.5} };
 static const double g_llave[NIVELES][2]  = { {20.5, 2.5}, { 2.5,20.5}, {21.5, 2.5} };
 static const int    g_puerta_f[NIVELES]  = { 22, 1, 22 };
 static const int    g_puerta_c[NIVELES]  = { 13, 11, 13 };
@@ -33,6 +33,55 @@ static int  g_llave_cogida[NIVELES];
 static int  g_puerta_abierta;
 static int  g_salida_hecha;
 static double g_fin_t;
+
+/* ---- dirección de aparición (v9): esto ERA del motor (g_spawn/g_spawned
+   en dek.c). Ahora es del kit: el motor solo expone dek_crea_enemigo(). ---- */
+static const double g_spawn[][2] = {
+    { 12.5, 12.5 }, { 18.5, 12.5 }, {  8.5,  8.5 }, { 16.5,  4.5 },
+    {  2.5, 18.5 }, { 20.5, 19.5 }, { 10.5, 20.5 }, {  6.5,  2.5 },
+    { 14.5, 17.5 }, { 21.5,  9.5 }
+};
+#define N_SPAWNS ((int)(sizeof(g_spawn) / sizeof(g_spawn[0])))
+static int g_spawned;
+
+static int meta_bajas(void) { return g_meta[g_nivel]; }
+
+static void dirige_spawn(double dt)
+{
+    int meta = g_meta[g_nivel];
+    (void)dt;
+
+    /* si no queda ninguno vivo y falta para la meta, aparece uno ya */
+    if (dek_bajas() < meta && dek_enemigos_vivos() == 0) {
+        if (dek_hay_slot_enemigo()) {
+            int k = g_spawned % N_SPAWNS, intento;
+            for (intento = 0; intento < N_SPAWNS; intento++) {
+                k = (g_spawned + intento) % N_SPAWNS;
+                if (dek_celda_libre((int)g_spawn[k][0], (int)g_spawn[k][1])) break;
+            }
+            dek_crea_enemigo(EK_GRUNT, (int)g_spawn[k][0], (int)g_spawn[k][1]);
+            g_spawned++;
+        }
+    }
+
+    /* respawn: presión constante; los bichos malos solo salen después */
+    if (dek_bajas() < meta && dek_bajas() + 1 > g_spawned && g_spawned < N_SPAWNS) {
+        if (dek_hay_slot_enemigo() && (rand() % 100) < 40) {
+            int k = g_spawned % N_SPAWNS;
+            int r = rand() % 100, tipo;
+            double ddx = g_spawn[k][0] + 0.5 - dek_player()->x;
+            double ddy = g_spawn[k][1] + 0.5 - dek_player()->y;
+            if (dek_celda_libre((int)g_spawn[k][0], (int)g_spawn[k][1]) &&
+                ddx * ddx + ddy * ddy >= 25.0) {
+                if (g_nivel == 0)      tipo = (r < 70) ? EK_GRUNT : EK_RUNNER;
+                else if (g_nivel == 1) tipo = (r < 45) ? EK_GRUNT : (r < 80 ? EK_RUNNER : EK_SPITTER);
+                else                   tipo = (r < 30) ? EK_GRUNT : (r < 55 ? EK_RUNNER : (r < 80 ? EK_SPITTER : EK_BRUTE));
+                dek_crea_enemigo(tipo, (int)g_spawn[k][0], (int)g_spawn[k][1]);
+            }
+            g_spawned++;
+        }
+    }
+}
 
 /* ids de disparador que usa este juego */
 #define D_LlAVE   1
@@ -82,6 +131,12 @@ static void nivel_inicia(int n)
         dek_disparador_puerta(D_PUERTA, g_puerta_c[g_nivel] + 0.5,
                               g_puerta_f[g_nivel] + 0.5, 3, celdas);
     }
+    /* el primer enemigo aparece delante del jugador (esto lo hacía el motor
+       en level_reset; ahora es decisión del kit) */
+    g_spawned = 0;
+    dek_crea_enemigo(EK_GRUNT, 12, 12);
+    g_spawned = 1;
+
     if (!g_llave_cogida[g_nivel]) dek_mensaje("Busca la llave.");
 }
 
@@ -266,5 +321,7 @@ const dek_reglas_t *juego_clasico(void)
     r.etiqueta_objetivo = "llave";
     r.objetivo_hecho = NULL;
     r.dibuja_hud = dibuja_hud;
+    r.meta_bajas = meta_bajas;
+    r.dirige_spawn = dirige_spawn;
     return &r;
 }

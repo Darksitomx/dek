@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK-AUDIO — sintesis y mezcla. Sin archivos, sin librerias.
    Todo se genera con osciladores y ruido determinista.

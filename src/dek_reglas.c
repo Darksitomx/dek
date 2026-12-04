@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* DEK — despachador de reglas de juego (sin logica: solo enganche) */
 #include <stddef.h>
 #include "dek_reglas.h"
@@ -11,6 +12,17 @@ int dek_reglas_puede_abrir(int id)
 {
     if (!g_r || !g_r->puede_abrir) return 1;   /* sin juego, todo cede */
     return g_r->puede_abrir(id);
+}
+
+int dek_reglas_meta(void)
+{
+    if (!g_r || !g_r->meta_bajas) return 0;    /* sin juego, no hay cuota */
+    return g_r->meta_bajas();
+}
+
+void dek_avisa_spawn(double dt)
+{
+    if (g_r && g_r->dirige_spawn) g_r->dirige_spawn(dt);
 }
 
 void dek_avisa_abrir(int id)       { if (g_r && g_r->al_abrir) g_r->al_abrir(id); }

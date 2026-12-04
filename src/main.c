@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Consola de pruebas del nucleo: corre una demo y vuelca PPM.
    Esta capa NO va al telefono; sirve para validar el motor aqui. */
 #include <stdio.h>

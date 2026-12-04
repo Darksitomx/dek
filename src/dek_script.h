@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* DEK — DekScript: interfaz publica del compilador y la VM */
 #ifndef DEK_SCRIPT_H
 #define DEK_SCRIPT_H

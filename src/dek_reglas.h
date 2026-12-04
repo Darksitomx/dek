@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — REGLAS DE JUEGO (interfaz entre motor y juego)
    ------------------------------------------------------------
@@ -41,6 +42,14 @@ typedef struct {
     const char *etiqueta_objetivo;   /* "llave", "meta", "" ... */
     int  (*objetivo_hecho)(void);    /* 1 = nivel completado */
     void (*dibuja_hud)(void);        /* capa propia encima del HUD del motor */
+
+    /* --- dirección de aparición (v9): el motor NO sabe de cuotas ni de
+       puntos de spawn. El juego decide cuándo y dónde aparecen entidades.
+       meta_bajas devuelve la cuota del nivel (0 = sin cuota). dirige_spawn
+       se llama cada tick, después de la IA, y usa la API pública de
+       creación de entidades. NULL = no aparece nada (caja de arena). --- */
+    int  (*meta_bajas)(void);
+    void (*dirige_spawn)(double dt);
 } dek_reglas_t;
 
 /* el juego engancha sus reglas; pasar NULL para desenganchar */
@@ -49,6 +58,8 @@ const dek_reglas_t *dek_reglas(void);
 
 /* atajos para el motor: llaman a las reglas si hay juego enganchado */
 int  dek_reglas_puede_abrir(int id_disparador);
+int  dek_reglas_meta(void);            /* cuota de bajas del juego (0 si no hay) */
+void dek_avisa_spawn(double dt);       /* el juego dirige las apariciones */
 
 /* avisos del motor hacia el juego (los llama el motor) */
 void dek_avisa_nivel(int nivel);

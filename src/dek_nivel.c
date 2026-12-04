@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — nivel desde datos (.dekn)
    El mapa deja de estar cosido en C. Un nivel es un JSON con:

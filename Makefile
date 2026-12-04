@@ -18,7 +18,7 @@ DEC     = src/dek.h src/dek_audio.h src/dek_reglas.h src/dek_script.h
 
 ## motor puro: caja de arena (sin reglas de juego)
 OUT     = out/dek
-## el juego clasico, que es una PRUEBA del motor
+## el kit FPS (games/fps-kit), que es una PRUEBA del motor
 OUT_J   = out/dek-clasico
 ## The Backrooms, que es un JUEGO de verdad sobre el mismo motor
 OUT_B   = out/dek-backrooms
@@ -30,16 +30,16 @@ all: $(OUT) $(OUT_J)
 ## (paso: dek-backrooms --test corria las pruebas del clasico). Cada binario
 ## depende de su fichero de juego para que make lo recompile siempre.
 $(OUT):   $(SRC_ENG) $(DEC)
-$(OUT_J): $(SRC_ENG) games/reglas-clasico.c $(DEC)
+$(OUT_J): $(SRC_ENG) games/fps-kit/reglas-fps.c $(DEC)
 $(OUT_B): $(SRC_ENG) games/backrooms/reglas-backrooms.c $(DEC)
 
 $(OUT): $(SRC_ENG) $(DEC)
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I src -o $(OUT) $(SRC_ENG) $(LDLIBS)
 
-$(OUT_J): $(SRC_ENG) games/reglas-clasico.c $(DEC)
+$(OUT_J): $(SRC_ENG) games/fps-kit/reglas-fps.c $(DEC)
 	@mkdir -p out
-	$(CC) $(CFLAGS) -I src -o $(OUT_J) $(SRC_ENG) games/reglas-clasico.c $(LDLIBS)
+	$(CC) $(CFLAGS) -I src -o $(OUT_J) $(SRC_ENG) games/fps-kit/reglas-fps.c $(LDLIBS)
 
 $(OUT_B): $(SRC_ENG) games/backrooms/reglas-backrooms.c $(DEC)
 	@mkdir -p out

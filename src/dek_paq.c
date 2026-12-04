@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — paquete .dekn (v8.3)
    Un .dekn es un zip sin compresion (o con deflate) con:

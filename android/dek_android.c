@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — capa Android.
    android_native_app_glue + EGL + GLES2 + AAudio.

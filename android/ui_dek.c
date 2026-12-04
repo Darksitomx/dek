@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — pantallas de la aplicación: MENU, JUEGO y EDITOR.
 

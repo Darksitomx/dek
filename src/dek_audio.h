@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK-AUDIO — sintesis de sonido en C puro, cero archivos.
    Mezclador de 8 voces: cuadrada, triangular, sierra y ruido,

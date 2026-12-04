@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* ============================================================
    DEK — DekScript: lexer, parser, compilador y maquina virtual
    ------------------------------------------------------------

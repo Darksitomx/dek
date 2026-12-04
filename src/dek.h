@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* DEK — interfaz publica del nucleo, independiente de plataforma */
 #ifndef DEK_ENGINE_H
 #define DEK_ENGINE_H
@@ -90,6 +91,12 @@ int  dek_nthings(void);
 int  dek_thing_alive(int i);
 void dek_thing_pos(int i, double *x, double *y);
 int  dek_kills(void);
+
+/* --- API genérica de entidades (v9): el juego crea enemigos sin tocar
+   internals del motor. El motor ya no decide cuotas ni puntos de spawn. --- */
+int  dek_crea_enemigo(int kind, int cx, int cy);  /* devuelve slot o -1 */
+int  dek_enemigos_vivos(void);                    /* cuántos siguen vivos */
+int  dek_hay_slot_enemigo(void);                  /* 1 si cabe uno más */
 void dek_gallery_clear(void);
 void dek_gallery_sala(int x0, int y0, int x1, int y1);
 /* tipos de enemigo (indices de g_enemy[]) */
