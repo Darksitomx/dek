@@ -77,7 +77,9 @@ SRC_ENG_NM = src/dek.c src/dek_audio.c src/dek_faces.c src/dek_nivel.c \
 GPU_LIBS = -lEGL -lGLESv2
 OUT_GPU  = out/gpu_test
 OUT_GI   = out/gpu_integracion
+OUT_B3   = out/gpu_b3
 OUT_JG   = out/dek-clasico-gpu
+OUT_BG   = out/dek-backrooms-gpu
 
 $(OUT_GPU): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_test.c $(DEC) src/dek_gpu.h
 	@mkdir -p out
@@ -88,18 +90,30 @@ $(OUT_GI): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_integracion.c games/fps-
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I src -o $(OUT_GI) $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_integracion.c games/fps-kit/reglas-fps.c $(LDLIBS) $(GPU_LIBS)
 
+## B3: cache de geometria + linterna dinamica + riqueza tonal
+$(OUT_B3): $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_b3.c $(DEC) src/dek_gpu.h
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I src -o $(OUT_B3) $(SRC_ENG_NM) src/dek_gpu.c herramientas/gpu_b3.c $(LDLIBS) $(GPU_LIBS)
+
 ## el juego clasico enlazado con el backend GPU: ./out/dek-clasico-gpu --gpu
 $(OUT_JG): $(SRC_ENG) src/dek_gpu.c games/fps-kit/reglas-fps.c $(DEC) src/dek_gpu.h
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I src -o $(OUT_JG) $(SRC_ENG) src/dek_gpu.c games/fps-kit/reglas-fps.c $(LDLIBS) $(GPU_LIBS)
 
-gpu: $(OUT_GPU) $(OUT_GI) $(OUT_JG)
+## The Backrooms con GPU (linterna dinamica): ./out/dek-backrooms-gpu --gpu
+$(OUT_BG): $(SRC_ENG) src/dek_gpu.c games/backrooms/reglas-backrooms.c $(DEC) src/dek_gpu.h
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I src -o $(OUT_BG) $(SRC_ENG) src/dek_gpu.c games/backrooms/reglas-backrooms.c $(LDLIBS) $(GPU_LIBS)
 
-test-gpu: $(OUT_GPU) $(OUT_GI)
+gpu: $(OUT_GPU) $(OUT_GI) $(OUT_B3) $(OUT_JG) $(OUT_BG)
+
+test-gpu: $(OUT_GPU) $(OUT_GI) $(OUT_B3)
 	@echo "== backend GPU (headless) =="
 	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_GPU) --ppm out/gpu.ppm
 	@echo "== integracion GPU (mundo GPU + HUD software) =="
 	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_GI)
+	@echo "== B3 (cache + linterna + normales) =="
+	@XDG_RUNTIME_DIR=/tmp LIBGL_ALWAYS_SOFTWARE=1 ./$(OUT_B3)
 
 clean:
 	rm -rf out

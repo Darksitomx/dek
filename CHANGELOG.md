@@ -28,6 +28,20 @@ Versionado: [SemVer](https://semver.org/lang/es/).
   HUD software (`dek_frame_rgb`). El HUD se conserva idéntico al software.
   Flag `--gpu` en los binarios de juego (`out/dek-clasico-gpu`) y prueba
   `out/gpu_integracion` (HUD idéntico, mundo GPU distinto del raycaster).
+- **Materiales y luz avanzados (Fase B3)** en el backend GPU:
+  - **Mapas de normales** derivados de los heightmaps del motor, con
+    iluminación por fragmento en espacio tangente (TBN): los ladrillos y
+    baldosas tienen relieve real.
+  - **Linterna dinámica**: el haz del jugador (`dek_linterna`) es un foco
+    en la GPU que ilumina hacia donde se mira (clave en The Backrooms).
+  - **Sombra direccional** con *shadow map* (profundidad empaquetada en
+    RGBA, portable GLES2).
+  - **Post-proceso**: tonemap + gamma + viñeta en una pasada final.
+  - **Caché de geometría**: el mundo solo se reconstruye cuando el nivel
+    cambia (checksum FNV-1a), no en cada frame.
+  - Habitaciones cerradas (techo con holgura sobre el suelo, muros que
+    llegan al techo, sin *culling*) para que no haya huecos negros.
+  - Prueba `out/gpu_b3` (caché + linterna) y `out/dek-backrooms-gpu --gpu`.
 
 ### Cambiado
 - **Fase A (desacople):** la lógica de FPS (cuota de bajas, puntos de
@@ -46,9 +60,9 @@ Versionado: [SemVer](https://semver.org/lang/es/).
   llvmpipe): backend y integración con frames idénticos en ambos.
 
 ### Planificado (siguientes entregas 9.x)
-- Render GPU (siguientes pasos): materiales con mapas de normales y sombras,
-  mallas glTF, post-proceso, backend GLES3 y conexión a la GPU real del APK
-  Android (SurfaceView).
+- Render GPU (siguientes pasos): mallas glTF, backend GLES3, conexión a la
+  GPU real del APK Android (SurfaceView) y selección automática por
+  dispositivo.
 - Física, audio con música, animación, UI, guardado.
 - Studio con preview 3D real (WASM) e inspector de componentes.
 - Demos de géneros no-shooter (plataformas, top-down).

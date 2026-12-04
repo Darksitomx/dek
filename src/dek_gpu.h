@@ -34,6 +34,10 @@ const unsigned char *dek_gpu_rgb(void);
 /* Texto corto con el renderer GL (p.ej. "llvmpipe ..." o "Adreno ..."). */
 const char *dek_gpu_info(void);
 
+/* Cuantas veces se reconstruyo la geometria del nivel (la cache debe hacer
+ * que esto crezca solo cuando el nivel cambia, no en cada frame). */
+int dek_gpu_reconstrucciones(void);
+
 /* Libera contexto, shaders, texturas y buffers. */
 void dek_gpu_apaga(void);
 

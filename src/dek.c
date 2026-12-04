@@ -1573,6 +1573,14 @@ double dek_luz_en(double x, double y)
     if (g_linterna <= 0.0) return 1.0;
     return 1.0 / (1.0 + d * 0.5 / (g_alcance * g_alcance * 0.1));
 }
+/* estado de la linterna para el backend GPU: 1 = encendida, alcance en
+   celdas. El juego la controla con dek_linterna(); el render GPU la usa
+   como foco dinamico en la posicion del jugador. */
+int dek_linterna_estado(double *alcance)
+{
+    if (alcance) *alcance = g_alcance > 0 ? g_alcance : 14.0;
+    return g_linterna > 0.0;
+}
 
 int  dek_vidas(void) { return g_lives; }
 int  dek_bajas(void) { return g_kills; }

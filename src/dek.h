@@ -124,6 +124,7 @@ enum { DEK_CAM_FPS = 0, DEK_CAM_LIBRE = 1, DEK_CAM_FIJA = 2 };
 void   dek_camara_modo(int modo);
 double dek_camara_pitch(void);
 double dek_camara_yaw(void);
+void   dek_fija_mirada(double r);   /* fija el pitch de la vista (radianes) */
 
 /* ---- backend GPU (Fase B): el mundo 3D puede dibujarse por GPU ----
    El motor no depende de EGL: el backend se engancha con estos punteros
@@ -290,6 +291,7 @@ void ds_evento(const char *nombre, int valor);      /* reglas en DekScript */
 /* --- luz del jugador (el juego decide si hay linterna) --- */
 void   dek_linterna(int on, double alcance);
 double dek_luz_en(double x, double y);
+int    dek_linterna_estado(double *alcance);  /* 1 = encendida (backend GPU) */
 
 /* --- lo que un juego necesita del motor --- */
 double dek_velocidad_jugador(void);     /* 0 = parado, ~1 = andando */

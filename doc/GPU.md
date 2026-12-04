@@ -5,18 +5,28 @@ El núcleo del motor no cambia: el backend lee el nivel y la cámara por la
 API pública y produce un framebuffer RGB. Si no hay GPU, el juego sigue con
 el rasterizador software (por eso `make test` no depende de EGL).
 
-## Qué dibuja
+## Qué dibuja (B3)
 
-- **Geometría 3D real**: cada celda libre aporta un cuadrilátero de suelo y
-  otro de techo a su altura (`g_piso`/`g_techo` × 0.30); cada muro aporta
-  las caras expuestas hacia celdas libres, de `z=0` a `z=1.55`.
-- **Texturas**: las del motor (`dek_textura(id)`, luminancia 128×128) se
-  suben a la GPU y se tiñen por el color del material (`dek_ramp_material`
-  + paleta). Suelo→tex 0, techo→tex 1, muros→tex 2.
-- **Luz y niebla**: luz direccional fija + ambiente en el fragment shader,
-  y niebla exponencial por distancia de cámara.
+Render en **tres pasadas**: shadow map → escena → post-proceso.
+
+- **Geometría 3D real cacheada**: cada celda libre aporta suelo y techo;
+  cada muro, sus caras expuestas más la superior. El techo tiene holgura
+  sobre el suelo y los muros llegan al techo (habitaciones cerradas, sin
+  huecos negros). Sin *culling*: el mundo se ve por ambas caras. La
+  geometría solo se reconstruye si el nivel cambia (checksum FNV-1a de
+  `g_mapa`/`g_piso`/`g_techo`/materiales); si no, se reutiliza.
+- **Texturas + normales**: las del motor (`dek_textura(id)`, luminancia
+  128×128) se tiñen por material (`dek_ramp_material` + paleta). De cada
+  heightmap se deriva un **mapa de normales** (gradiente central) y se
+  ilumina por fragmento en espacio tangente (TBN): relieve real.
+- **Luz**: direccional fija con **sombra** (shadow map ortográfico centrado
+  en el jugador, profundidad empaquetada en RGBA) + ambiente + **linterna
+  dinámica** del jugador (`dek_linterna_estado`): un foco que ilumina hacia
+  donde se mira. Niebla exponencial por distancia.
+- **Post-proceso**: tonemap + gamma + viñeta sobre la escena.
 - **Perspectiva**: cámara en `(jugador.x, jugador.y, suelo+0.58)`, yaw/pitch
-  de `dek_camara_yaw/pitch`, FOV horizontal ~80°.
+  de `dek_camara_yaw/pitch`, proyección igualada a la del raycaster para que
+  los sprites software se alineen.
 
 ## Arranque EGL (headless)
 
@@ -40,6 +50,7 @@ int  dek_gpu_disponible(void);
 int  dek_gpu_render(void);         /* dibuja el nivel desde la cámara actual */
 const unsigned char *dek_gpu_rgb(void);  /* w*h*3, origen arriba-izquierda */
 const char *dek_gpu_info(void);    /* renderer GL */
+int  dek_gpu_reconstrucciones(void); /* veces que se reconstruyo la geometria */
 void dek_gpu_apaga(void);
 void dek_gpu_conecta(void);        /* engancha el backend en el motor */
 ```
@@ -83,19 +94,24 @@ Necesita headers y librerías EGL/GLES2:
 - Termux: `pkg install mesa libglvnd-dev`.
 
 ```sh
-make gpu        # out/gpu_test, out/gpu_integracion, out/dek-clasico-gpu
-make test-gpu   # backend headless + integracion (mundo GPU + HUD)
+make gpu        # gpu_test, gpu_integracion, gpu_b3, dek-clasico-gpu, dek-backrooms-gpu
+make test-gpu   # backend + integracion + B3 (cache/linterna)
 ```
 
-`make test-gpu` usa llvmpipe si no hay GPU real y corre dos pruebas:
+`make test-gpu` usa llvmpipe si no hay GPU real y corre tres pruebas:
 
 - `gpu_test`: coloca la cámara en una celda libre, gira 4 orientaciones y
   comprueba que cada frame tiene variación y que girar cambia la imagen.
 - `gpu_integracion`: engancha el juego clásico (HUD + enemigos), renderiza
   con y sin GPU desde el mismo estado y comprueba que el HUD es idéntico
   (0% de píxeles distintos) y que el mundo GPU difiere del raycaster.
+- `gpu_b3`: render repetido del mismo nivel → la geometría se reconstruye
+  una sola vez (caché); cambiar una celda → se reconstruye; con la linterna
+  encendida el frame es más brillante (haz dinámico).
 
-Ambas guardan PPM para inspección visual y marcan SKIP si no hay GPU.
+Todas guardan PPM para inspección visual y marcan SKIP si no hay GPU. Los
+binarios de juego aceptan `--gpu [salida.png]` (`dek-clasico-gpu`,
+`dek-backrooms-gpu`).
 
 ## Validado
 
@@ -106,8 +122,9 @@ Ambas guardan PPM para inspección visual y marcan SKIP si no hay GPU.
 
 ## Pendiente (siguientes pasos de Fase B)
 
-- Materiales con mapas de normales, sombras, mallas glTF, post-proceso.
+- Mallas glTF (carga de modelos externos) y animación esquelética.
 - Backend GLES3 y selección automática GPU/software por dispositivo.
 - Conexión a la GPU real del APK Android (SurfaceView / contexto EGL de la
   app), en lugar del pbuffer headless.
-- Caché de la geometría del nivel (hoy se reconstruye cada frame).
+- Sombras de la linterna (hoy solo la direccional proyecta sombra) y
+  oclusión ambiental.
