@@ -37,3 +37,4 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 
 ## [8.2] — 2026-11
 - Renombrado `nano_*` → `dek_*`, `libdek.so`, `org.dek.run`.
+
