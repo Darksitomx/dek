@@ -8,15 +8,22 @@ Versionado: [SemVer](https://semver.org/lang/es/).
 ### Añadido
 - **Licencia Apache-2.0** (`LICENSE`, `NOTICE`): el motor es ahora legalmente libre.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`.
-- **CI** (GitHub Actions): definición lista en `doc/ci.yml` (activar copiándola a `.github/workflows/ci.yml` desde la web de GitHub; la deploy key no tiene permiso `workflow`).
+- **CI** (GitHub Actions): compila el motor y los juegos, pasa `make test`
+  y valida la sintaxis del Studio en cada push y PR. **Activo y en verde.**
 - Cabeceras **SPDX** en los ficheros fuente.
 - `doc/PLAN-9.md`: análisis y hoja de ruta de la modernización.
+- **Cámara genérica por modos** (`src/dek_camara.c`): `DEK_CAM_FPS`
+  (reproduce lo de siempre), `DEK_CAM_LIBRE` (sin recentrado) y
+  `DEK_CAM_FIJA` (el juego manda). API `dek_camara_modo/pitch/yaw`.
 
 ### Cambiado
 - **Fase A (desacople):** la lógica de FPS (cuota de bajas, puntos de
   aparición, tabla de enemigos y director de respawn) sale del núcleo
   (`src/dek.c`) hacia el kit `games/fps-kit/`. El motor expone un gancho
   genérico `dirige_spawn` en `dek_reglas_t`.
+- **Fase A (cámara):** el giro/cabeceo de la vista sale de `dek_tick`
+  hacia el módulo de cámara. El modo FPS conserva el comportamiento
+  histórico (el bot del clásico reproduce los mismos frames).
 
 ### Planificado (siguientes entregas 9.x)
 - Render GPU (GLES2/3): RGBA32, materiales con normales, luces y sombras,

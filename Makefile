@@ -12,9 +12,9 @@ LDLIBS  ?= -lz -lm
 
 SRC_ENG = src/dek.c src/dek_audio.c src/dek_faces.c src/dek_nivel.c \
           src/dek_paq.c src/dek_script.c src/dek_vm.c src/dek_reglas.c \
-          src/main.c
+          src/dek_camara.c src/main.c
 
-DEC     = src/dek.h src/dek_audio.h src/dek_reglas.h src/dek_script.h
+DEC     = src/dek.h src/dek_audio.h src/dek_reglas.h src/dek_script.h src/dek_camara.h
 
 ## motor puro: caja de arena (sin reglas de juego)
 OUT     = out/dek

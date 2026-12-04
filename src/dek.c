@@ -26,6 +26,7 @@
 #include "dek_audio.h"
 #include "dek_script.h"
 #include "dek_reglas.h"
+#include "dek_camara.h"
 
 #define FOV   (DEK_PI / 3.0)          /* 60 grados */
 #define PLANE (0.5 / tan(FOV / 2.0))
@@ -294,6 +295,7 @@ static int           g_npickup;
 static struct { double x, y; int taken; } g_key;
 static int    g_llave_antes[2];
 static double g_vista_pitch;   /* mirar arriba/abajo, en radianes */
+static dek_camara_t g_camara;  /* v9: modo de cámara (FPS por defecto) */
 static int g_mira = 1;         /* la mira la pide el juego con dek_mira() */
 static double g_sin_balas;      /* tiempo sin municion: evita el bloqueo */
 int    g_sin_oclusion;    /* la hoja de sprites dibuja sin z-buffer (pruebas) */
@@ -1152,6 +1154,7 @@ void dek_init(void)
     pal_init();
     tex_init();
     map_init();
+    dek_camara_fps(&g_camara);   /* v9: cámara FPS por defecto (lo de siempre) */
     g_p.x = 2.5; g_p.y = 12.5; g_p.dir = 0.0;
     g_p.move = 0; g_p.strafe = 0; g_p.turn = 0;
     g_state = GS_PLAY;
@@ -1786,17 +1789,11 @@ void dek_tick(double dt, const dek_input_t *in)
     if (g_pain_flash > 0) g_pain_flash--;
     if (g_hit_marker > 0) g_hit_marker -= dt;
 
-    /* mirar arriba y abajo: solo el rasterizador por caras puede hacerlo
-       (en el raycaster esto no tenia sentido) */
-    if (in) g_vista_pitch += in->pitch * 1.6 * dt;
-    if (g_vista_pitch >  0.42) g_vista_pitch =  0.42;
-    if (g_vista_pitch < -0.34) g_vista_pitch = -0.34;
-    /* vuelve solo al centro: en pantalla tactil es incomodo dejarlo torcido */
-    g_vista_pitch *= (1.0 - 0.9 * dt);
-
-    g_p.dir += g_p.turn * TURN_SPEED * dt;
-    while (g_p.dir > DEK_PI) g_p.dir -= 2 * DEK_PI;
-    while (g_p.dir < -DEK_PI) g_p.dir += 2 * DEK_PI;
+    /* cámara (v9): el modo decide cómo gira/cabecea la vista. El modo FPS
+       reproduce exactamente el comportamiento histórico (pitch acotado y
+       autocompensado). Un kit no-FPS elige dek_camara_modo(DEK_CAM_LIBRE/FIJA). */
+    dek_camara_actualiza(&g_camara, &g_p.dir, &g_vista_pitch,
+                         g_p.turn, in ? in->pitch : 0.0, dt);
 
     dirx = fcos(g_p.dir); diry = fsin(g_p.dir);
     vx = dirx * g_p.move - diry * g_p.strafe;
@@ -2943,6 +2940,16 @@ static void draw_overlay(void)
    actualiza las distancias por columna que usan los sprites. */
 /* solo para las capturas de prueba: fija la mirada vertical */
 void dek_fija_mirada(double r) { g_vista_pitch = r; }
+
+/* ---- API de cámara (v9): el juego elige el modo ---- */
+void dek_camara_modo(int modo)
+{
+    if (modo == DEK_CAM_LIBRE)      dek_camara_libre(&g_camara);
+    else if (modo == DEK_CAM_FIJA)  dek_camara_fija(&g_camara);
+    else                            dek_camara_fps(&g_camara);
+}
+double dek_camara_pitch(void) { return g_vista_pitch; }
+double dek_camara_yaw(void)   { return g_p.dir; }
 
 void dek_dibuja_malla(void)
 {

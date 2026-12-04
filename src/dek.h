@@ -119,6 +119,11 @@ void dek_rotulo(int x, int y, const char *txt, int ramp, int esc);
 #define RAMP_TEAL   192
 #define RAMP_DARK   224
 void dek_set_player(double x, double y, double dir);
+/* ---- cámara por modos (v9): el juego elige cómo se comporta la vista ---- */
+enum { DEK_CAM_FPS = 0, DEK_CAM_LIBRE = 1, DEK_CAM_FIJA = 2 };
+void   dek_camara_modo(int modo);
+double dek_camara_pitch(void);
+double dek_camara_yaw(void);
 int  dek_estado(void);
 int  dek_nivel(void);
 int  dek_tiene_llave(void);

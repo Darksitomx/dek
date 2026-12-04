@@ -8,6 +8,7 @@
 
 #include "dek.h"
 #include "dek_reglas.h"
+#include "dek_camara.h"
 /* Enlaces DEBILES: la consola del motor no conoce ningun juego concreto.
    Si al enlazar no se aporta ninguno, quedan a NULL y el motor corre como
    caja de arena. Asi el binario del motor no arrastra logica de juego. */
@@ -342,6 +343,43 @@ static int write_wav(const char *path, const short *s, int n)
    (fue justo el fallo de "el suelo tiene el color del techo"). Este test
    genera niveles de 24 y 32 con materiales a bandas y comprueba celda a
    celda que cada una tiene el material que le toca. */
+/* v9: la cámara es genérica por modos. FPS reproduce lo de siempre;
+   libre no recentra; fija no gira. Esto prueba que el núcleo ya no ata
+   la vista a un FPS. */
+static int test_camara(void)
+{
+    dek_camara_t c;
+    double yaw, pitch;
+    int fallos = 0, k;
+
+    /* FPS: la mirada vuelve al centro (autocompensado) */
+    dek_camara_fps(&c); yaw = 0.0; pitch = 0.30;
+    for (k = 0; k < 90; k++) dek_camara_actualiza(&c, &yaw, &pitch, 0, 0, 1.0 / 30);
+    if (pitch < 0.10) printf("  OK   camara FPS recentra la mirada (%.3f)\n", pitch);
+    else { printf("  FALLA camara FPS no recentra (%.3f)\n", pitch); fallos++; }
+
+    /* FPS: el pitch no pasa del tope */
+    pitch = 5.0;
+    dek_camara_actualiza(&c, &yaw, &pitch, 0, 0, 1.0 / 30);
+    if (pitch <= 0.421) printf("  OK   camara FPS acota el pitch (%.3f)\n", pitch);
+    else { printf("  FALLA pitch sin acotar (%.3f)\n", pitch); fallos++; }
+
+    /* LIBRE: no recentra; el jugador mira donde quiera */
+    dek_camara_libre(&c); pitch = 0.30;
+    for (k = 0; k < 90; k++) dek_camara_actualiza(&c, &yaw, &pitch, 0, 0, 1.0 / 30);
+    if (pitch > 0.25) printf("  OK   camara LIBRE mantiene la mirada (%.3f)\n", pitch);
+    else { printf("  FALLA camara LIBRE recentro (%.3f)\n", pitch); fallos++; }
+
+    /* FIJA: el núcleo no gira ni cabecea; el juego manda */
+    dek_camara_fija(&c); yaw = 0.5; pitch = 0.2;
+    for (k = 0; k < 30; k++) dek_camara_actualiza(&c, &yaw, &pitch, 1.0, 1.0, 1.0 / 30);
+    if (fabs(yaw - 0.5) < 0.001 && fabs(pitch - 0.2) < 0.001)
+        printf("  OK   camara FIJA no se mueve (%.3f, %.3f)\n", yaw, pitch);
+    else { printf("  FALLA camara FIJA se movio (%.3f, %.3f)\n", yaw, pitch); fallos++; }
+
+    return fallos;
+}
+
 static int test_anchos(void)
 {
     static const int anchos[2] = { 24, 32 };
@@ -996,6 +1034,7 @@ int main(int argc, char **argv)
         else if (juego_backrooms) dek_reglas_engancha(juego_backrooms());
         else printf("  (sin juego enlazado: caja de arena, se saltan las pruebas de juego)\n");
         fallos = test_colision(NULL);
+        fallos += test_camara();
         fallos += test_anchos();
         fallos += test_exporta();
         if (juego_clasico) {          /* llave, puerta y meta son SUYAS */
