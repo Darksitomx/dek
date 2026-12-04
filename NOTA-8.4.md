@@ -342,3 +342,25 @@ recorta fila a fila y lo que queda fuera del nivel declarado es roca.
 
 Desplegado en Vercel como proyecto `dek-studio` (root `studio/`, sin build),
 conectado al repo: cada push a `master` publica.
+
+## 13. Acceso de otros agentes al repo
+
+El repo admite **deploy keys** de escritura para que otro agente de IA (o una
+máquina sin cuenta de GitHub) pueda clonar y subir sin usar la cuenta de nadie.
+Una deploy key es una llave SSH del repo, no de la persona: se revoca sola, no
+da acceso a ningún otro proyecto y no caduca.
+
+Cómo se usa desde fuera:
+
+    git clone git@github.com:Darksitomx/dek.git
+    # con la llave privada que se entrega aparte, nunca en este repo
+
+    GIT_SSH_COMMAND="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes" \
+      git clone git@github.com:Darksitomx/dek.git
+
+Para revocarla: **Settings → Deploy keys → Delete**. Al instante, sin afectar a
+los demás accesos.
+
+Lo que **no** va aquí: tokens, llaves privadas ni contraseñas. Este repo es
+público; lo que se comparte de acceso va por canal privado y se revoca cuando
+termine el trabajo.
